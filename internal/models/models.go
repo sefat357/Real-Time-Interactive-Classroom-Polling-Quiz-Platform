@@ -103,6 +103,20 @@ type Session struct {
 	EndedAt      *time.Time `json:"ended_at,omitempty"`
 }
 
+// CreateSessionRequest contains the quiz_id to launch a live session.
+type CreateSessionRequest struct {
+	QuizID string `json:"quiz_id"`
+}
+
+// CreateSessionResponse returns the newly launched live session details.
+type CreateSessionResponse struct {
+	SessionID string `json:"session_id"`
+	QuizID    string `json:"quiz_id"`
+	PIN       string `json:"pin"`
+	Status    string `json:"status"`
+	JoinURL   string `json:"join_url"`
+}
+
 // Response represents a student's answer submission for a question.
 type Response struct {
 	ID               string    `json:"id"`

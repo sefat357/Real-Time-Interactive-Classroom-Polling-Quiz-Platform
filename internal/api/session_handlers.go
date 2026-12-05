@@ -1,0 +1,122 @@
+package api
+
+import (
+	"encoding/json"
+	"errors"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/sefat357/Real-Time-Interactive-Classroom-Polling-Quiz-Platform/internal/auth"
+	"github.com/sefat357/Real-Time-Interactive-Classroom-Polling-Quiz-Platform/internal/db"
+	"github.com/sefat357/Real-Time-Interactive-Classroom-Polling-Quiz-Platform/internal/models"
+	"github.com/sefat357/Real-Time-Interactive-Classroom-Polling-Quiz-Platform/internal/ws"
+)
+
+// SessionHandler handles REST operations for live quiz sessions.
+type SessionHandler struct {
+	quizRepo      *db.QuizRepo
+	sessionRepo   *db.SessionRepo
+	hub           *ws.Hub
+	publicBaseURL string
+}
+
+// NewSessionHandler creates a new SessionHandler.
+func NewSessionHandler(quizRepo *db.QuizRepo, sessionRepo *db.SessionRepo, hub *ws.Hub, publicBaseURL string) *SessionHandler {
+	return &SessionHandler{
+		quizRepo:      quizRepo,
+		sessionRepo:   sessionRepo,
+		hub:           hub,
+		publicBaseURL: strings.TrimRight(strings.TrimSpace(publicBaseURL), "/"),
+	}
+}
+
+// CreateSession launches a live Room in the WebSocket Hub and persists a session record in SQLite.
+func (h *SessionHandler) CreateSession(w http.ResponseWriter, r *http.Request) {
+	claims, ok := auth.UserFromContext(r.Context())
+	if !ok {
+		Error(w, http.StatusUnauthorized, "unauthorized")
+		return
+	}
+
+	var req models.CreateSessionRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		Error(w, http.StatusBadRequest, "invalid json request body")
+		return
+	}
+
+	req.QuizID = strings.TrimSpace(req.QuizID)
+	if req.QuizID == "" {
+		Error(w, http.StatusBadRequest, "quiz_id is required")
+		return
+	}
+
+	quiz, err := h.quizRepo.GetQuizByID(r.Context(), req.QuizID)
+	if err != nil {
+		if errors.Is(err, db.ErrNotFound) {
+			Error(w, http.StatusNotFound, "quiz not found")
+			return
+		}
+		Error(w, http.StatusInternalServerError, "failed to load quiz")
+		return
+	}
+
+	if quiz.InstructorID != claims.UserID {
+		Error(w, http.StatusForbidden, "forbidden: you do not own this quiz")
+		return
+	}
+
+	sessionID := uuid.NewString()
+	room, err := h.hub.CreateRoom(sessionID, quiz, claims.UserID)
+	if err != nil {
+		Error(w, http.StatusInternalServerError, "failed to initialize live session room")
+		return
+	}
+
+	session := models.Session{
+		ID:           sessionID,
+		QuizID:       quiz.ID,
+		InstructorID: claims.UserID,
+		PIN:          room.PIN(),
+		Status:       ws.StatusLobby,
+		StartedAt:    time.Now().UTC(),
+	}
+
+	if err := h.sessionRepo.CreateSession(r.Context(), &session); err != nil {
+		h.hub.RemoveRoom(room.PIN())
+		Error(w, http.StatusInternalServerError, "failed to persist session")
+		return
+	}
+
+	baseURL := h.publicBaseURL
+	if baseURL == "" {
+		baseURL = "http://" + r.Host
+	}
+	joinURL := baseURL + "/join?pin=" + room.PIN()
+
+	JSON(w, http.StatusCreated, models.CreateSessionResponse{
+		SessionID: session.ID,
+		QuizID:    session.QuizID,
+		PIN:       room.PIN(),
+		Status:    session.Status,
+		JoinURL:   joinURL,
+	})
+}
+
+// GetSessionStatus returns lightweight status for an active room PIN so students can validate before joining.
+func (h *SessionHandler) GetSessionStatus(w http.ResponseWriter, r *http.Request) {
+	pin := strings.TrimSpace(r.PathValue("pin"))
+	if pin == "" {
+		Error(w, http.StatusBadRequest, "pin is required")
+		return
+	}
+
+	room, ok := h.hub.GetRoom(pin)
+	if !ok {
+		Error(w, http.StatusNotFound, "session not found")
+		return
+	}
+
+	JSON(w, http.StatusOK, room.StatusSummary())
+}

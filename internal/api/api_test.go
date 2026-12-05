@@ -2,17 +2,20 @@ package api_test
 
 import (
 	"bytes"
+	"context"
 	"database/sql"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/sefat357/Real-Time-Interactive-Classroom-Polling-Quiz-Platform/internal/api"
 	"github.com/sefat357/Real-Time-Interactive-Classroom-Polling-Quiz-Platform/internal/auth"
 	"github.com/sefat357/Real-Time-Interactive-Classroom-Polling-Quiz-Platform/internal/db"
 	"github.com/sefat357/Real-Time-Interactive-Classroom-Polling-Quiz-Platform/internal/models"
+	"github.com/sefat357/Real-Time-Interactive-Classroom-Polling-Quiz-Platform/internal/ws"
 )
 
 func setupTestApp(t *testing.T) (http.Handler, *sql.DB) {
@@ -27,15 +30,27 @@ func setupTestApp(t *testing.T) (http.Handler, *sql.DB) {
 
 	userRepo := db.NewUserRepo(database)
 	quizRepo := db.NewQuizRepo(database)
+	sessionRepo := db.NewSessionRepo(database)
 	tokenService := auth.NewTokenService("test-secret-key-123456789")
+	hub := ws.NewHub(ws.NoopSink{})
+
+	t.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		_ = hub.Shutdown(ctx)
+	})
 
 	authHandler := api.NewAuthHandler(userRepo, tokenService)
 	quizHandler := api.NewQuizHandler(quizRepo)
+	sessionHandler := api.NewSessionHandler(quizRepo, sessionRepo, hub, "http://quiz.local:8080")
+	wsHandler := ws.NewHandler(hub, tokenService)
 
 	router := api.NewRouter(api.RouterConfig{
-		AuthHandler:  authHandler,
-		QuizHandler:  quizHandler,
-		TokenService: tokenService,
+		AuthHandler:    authHandler,
+		QuizHandler:    quizHandler,
+		SessionHandler: sessionHandler,
+		WSHandler:      wsHandler,
+		TokenService:   tokenService,
 	})
 
 	return router, database
@@ -415,5 +430,120 @@ func TestQuizCRUDAndIsolation(t *testing.T) {
 	`, createdQuiz.ID).Scan(&optionCount)
 	if optionCount != 0 {
 		t.Fatalf("expected 0 options remaining after cascade delete, found %d", optionCount)
+	}
+}
+
+func TestSessionLaunchAndStatus(t *testing.T) {
+	router, database := setupTestApp(t)
+	defer database.Close()
+
+	registerInstructor := func(name, email, password string) string {
+		payload := models.RegisterRequest{Name: name, Email: email, Password: password}
+		b, _ := json.Marshal(payload)
+		r := httptest.NewRequest(http.MethodPost, "/api/auth/register", bytes.NewReader(b))
+		r.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, r)
+		var res models.AuthResponse
+		_ = json.NewDecoder(w.Body).Decode(&res)
+		return res.Token
+	}
+
+	tokenA := registerInstructor("Instructor A", "sess_a@sust.edu", "password123")
+	tokenB := registerInstructor("Instructor B", "sess_b@sust.edu", "password123")
+
+	// Create quiz owned by A
+	createQuizPayload := models.CreateQuizRequest{
+		Title: "Distributed Systems Quiz",
+		Questions: []models.CreateQuestionRequest{
+			{
+				QuestionText: "What is Raft?",
+				TimeLimitSec: 15,
+				Options: []models.CreateOptionRequest{
+					{OptionText: "Consensus algorithm", IsCorrect: true},
+					{OptionText: "Sorting algorithm", IsCorrect: false},
+				},
+			},
+		},
+	}
+	qb, _ := json.Marshal(createQuizPayload)
+	qReq := httptest.NewRequest(http.MethodPost, "/api/quizzes", bytes.NewReader(qb))
+	qReq.Header.Set("Authorization", "Bearer "+tokenA)
+	qReq.Header.Set("Content-Type", "application/json")
+	qRec := httptest.NewRecorder()
+	router.ServeHTTP(qRec, qReq)
+	if qRec.Code != http.StatusCreated {
+		t.Fatalf("expected 201 creating quiz, got %d", qRec.Code)
+	}
+	var quiz models.Quiz
+	_ = json.NewDecoder(qRec.Body).Decode(&quiz)
+
+	// 1. Unauthenticated launch rejected
+	unauthReq := httptest.NewRequest(http.MethodPost, "/api/sessions", bytes.NewReader([]byte(`{"quiz_id":"`+quiz.ID+`"}`)))
+	unauthRec := httptest.NewRecorder()
+	router.ServeHTTP(unauthRec, unauthReq)
+	if unauthRec.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 for unauthenticated POST /api/sessions, got %d", unauthRec.Code)
+	}
+
+	// 2. Non-owner launch rejected (403)
+	crossReq := httptest.NewRequest(http.MethodPost, "/api/sessions", bytes.NewReader([]byte(`{"quiz_id":"`+quiz.ID+`"}`)))
+	crossReq.Header.Set("Authorization", "Bearer "+tokenB)
+	crossReq.Header.Set("Content-Type", "application/json")
+	crossRec := httptest.NewRecorder()
+	router.ServeHTTP(crossRec, crossReq)
+	if crossRec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 for non-owner launching session, got %d", crossRec.Code)
+	}
+
+	// 3. Valid launch by owner (201)
+	launchReq := httptest.NewRequest(http.MethodPost, "/api/sessions", bytes.NewReader([]byte(`{"quiz_id":"`+quiz.ID+`"}`)))
+	launchReq.Header.Set("Authorization", "Bearer "+tokenA)
+	launchReq.Header.Set("Content-Type", "application/json")
+	launchRec := httptest.NewRecorder()
+	router.ServeHTTP(launchRec, launchReq)
+	if launchRec.Code != http.StatusCreated {
+		t.Fatalf("expected 201 launching session, got %d: %s", launchRec.Code, launchRec.Body.String())
+	}
+
+	var sessRes models.CreateSessionResponse
+	if err := json.NewDecoder(launchRec.Body).Decode(&sessRes); err != nil {
+		t.Fatalf("decode session response: %v", err)
+	}
+	if len(sessRes.PIN) != 6 {
+		t.Fatalf("expected 6-digit PIN, got %q", sessRes.PIN)
+	}
+	if sessRes.Status != ws.StatusLobby {
+		t.Fatalf("expected status LOBBY, got %q", sessRes.Status)
+	}
+	if sessRes.JoinURL != "http://quiz.local:8080/join?pin="+sessRes.PIN {
+		t.Fatalf("unexpected join_url %q", sessRes.JoinURL)
+	}
+
+	// Verify DB row exists
+	var dbPIN string
+	if err := database.QueryRow("SELECT pin FROM sessions WHERE id = ?", sessRes.SessionID).Scan(&dbPIN); err != nil || dbPIN != sessRes.PIN {
+		t.Fatalf("expected session persisted in SQLite with PIN %s, err=%v dbPIN=%s", sessRes.PIN, err, dbPIN)
+	}
+
+	// 4. Public GET /api/sessions/{pin}
+	statusReq := httptest.NewRequest(http.MethodGet, "/api/sessions/"+sessRes.PIN, nil)
+	statusRec := httptest.NewRecorder()
+	router.ServeHTTP(statusRec, statusReq)
+	if statusRec.Code != http.StatusOK {
+		t.Fatalf("expected 200 on GET /api/sessions/{pin}, got %d", statusRec.Code)
+	}
+	var summary ws.RoomStatusSummary
+	_ = json.NewDecoder(statusRec.Body).Decode(&summary)
+	if summary.PIN != sessRes.PIN || summary.Status != ws.StatusLobby || summary.ParticipantCount != 0 {
+		t.Fatalf("unexpected summary: %+v", summary)
+	}
+
+	// 5. Unknown PIN returns 404
+	notFoundReq := httptest.NewRequest(http.MethodGet, "/api/sessions/000000", nil)
+	notFoundRec := httptest.NewRecorder()
+	router.ServeHTTP(notFoundRec, notFoundReq)
+	if notFoundRec.Code != http.StatusNotFound {
+		t.Fatalf("expected 404 for unknown PIN, got %d", notFoundRec.Code)
 	}
 }

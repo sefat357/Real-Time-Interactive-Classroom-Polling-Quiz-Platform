@@ -14,6 +14,7 @@ import (
 	"github.com/sefat357/Real-Time-Interactive-Classroom-Polling-Quiz-Platform/internal/auth"
 	"github.com/sefat357/Real-Time-Interactive-Classroom-Polling-Quiz-Platform/internal/config"
 	"github.com/sefat357/Real-Time-Interactive-Classroom-Polling-Quiz-Platform/internal/db"
+	"github.com/sefat357/Real-Time-Interactive-Classroom-Polling-Quiz-Platform/internal/ws"
 )
 
 func main() {
@@ -31,17 +32,25 @@ func main() {
 	// Repositories & Services
 	userRepo := db.NewUserRepo(database)
 	quizRepo := db.NewQuizRepo(database)
+	sessionRepo := db.NewSessionRepo(database)
 	tokenService := auth.NewTokenService(cfg.JWTSecret)
+
+	// In-memory WebSocket Hub
+	hub := ws.NewHub(ws.NoopSink{})
 
 	// Handlers
 	authHandler := api.NewAuthHandler(userRepo, tokenService)
 	quizHandler := api.NewQuizHandler(quizRepo)
+	sessionHandler := api.NewSessionHandler(quizRepo, sessionRepo, hub, cfg.PublicBaseURL)
+	wsHandler := ws.NewHandler(hub, tokenService)
 
 	// Router
 	router := api.NewRouter(api.RouterConfig{
-		AuthHandler:  authHandler,
-		QuizHandler:  quizHandler,
-		TokenService: tokenService,
+		AuthHandler:    authHandler,
+		QuizHandler:    quizHandler,
+		SessionHandler: sessionHandler,
+		WSHandler:      wsHandler,
+		TokenService:   tokenService,
 	})
 
 	srv := &http.Server{
@@ -68,6 +77,10 @@ func main() {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
+
+	if err := hub.Shutdown(ctx); err != nil {
+		log.Printf("[ERROR] WebSocket hub shutdown error: %v", err)
+	}
 
 	if err := srv.Shutdown(ctx); err != nil {
 		log.Printf("[ERROR] Server shutdown error: %v", err)

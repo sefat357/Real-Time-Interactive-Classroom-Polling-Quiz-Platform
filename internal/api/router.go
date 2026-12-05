@@ -4,13 +4,16 @@ import (
 	"net/http"
 
 	"github.com/sefat357/Real-Time-Interactive-Classroom-Polling-Quiz-Platform/internal/auth"
+	"github.com/sefat357/Real-Time-Interactive-Classroom-Polling-Quiz-Platform/internal/ws"
 )
 
 // RouterConfig contains dependencies required to build the HTTP routes.
 type RouterConfig struct {
-	AuthHandler  *AuthHandler
-	QuizHandler  *QuizHandler
-	TokenService *auth.TokenService
+	AuthHandler    *AuthHandler
+	QuizHandler    *QuizHandler
+	SessionHandler *SessionHandler
+	WSHandler      *ws.Handler
+	TokenService   *auth.TokenService
 }
 
 // NewRouter constructs the http.Handler for the application using Go 1.22+ ServeMux.
@@ -43,6 +46,16 @@ func NewRouter(cfg RouterConfig) http.Handler {
 	mux.Handle("GET /api/quizzes", listQuizzes)
 	mux.Handle("GET /api/quizzes/{id}", getQuiz)
 	mux.Handle("DELETE /api/quizzes/{id}", deleteQuiz)
+
+	// Session & WebSocket endpoints
+	if cfg.SessionHandler != nil {
+		createSession := cfg.TokenService.Middleware(http.HandlerFunc(cfg.SessionHandler.CreateSession))
+		mux.Handle("POST /api/sessions", createSession)
+		mux.HandleFunc("GET /api/sessions/{pin}", cfg.SessionHandler.GetSessionStatus)
+	}
+	if cfg.WSHandler != nil {
+		mux.HandleFunc("GET /ws/sessions/{pin}", cfg.WSHandler.ServeWS)
+	}
 
 	return corsMiddleware(mux)
 }
