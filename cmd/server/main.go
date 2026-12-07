@@ -14,6 +14,8 @@ import (
 	"github.com/sefat357/Real-Time-Interactive-Classroom-Polling-Quiz-Platform/internal/auth"
 	"github.com/sefat357/Real-Time-Interactive-Classroom-Polling-Quiz-Platform/internal/config"
 	"github.com/sefat357/Real-Time-Interactive-Classroom-Polling-Quiz-Platform/internal/db"
+	"github.com/sefat357/Real-Time-Interactive-Classroom-Polling-Quiz-Platform/internal/persistence"
+	"github.com/sefat357/Real-Time-Interactive-Classroom-Polling-Quiz-Platform/internal/reports"
 	"github.com/sefat357/Real-Time-Interactive-Classroom-Polling-Quiz-Platform/internal/ws"
 )
 
@@ -34,14 +36,17 @@ func main() {
 	quizRepo := db.NewQuizRepo(database)
 	sessionRepo := db.NewSessionRepo(database)
 	tokenService := auth.NewTokenService(cfg.JWTSecret)
+	reportService := reports.NewService(database)
 
-	// In-memory WebSocket Hub
-	hub := ws.NewHub(ws.NoopSink{})
+	// Async DB Persistence Worker & In-memory WebSocket Hub
+	worker := persistence.NewAsyncWorker(database)
+	hub := ws.NewHub(worker)
 
 	// Handlers
 	authHandler := api.NewAuthHandler(userRepo, tokenService)
 	quizHandler := api.NewQuizHandler(quizRepo)
 	sessionHandler := api.NewSessionHandler(quizRepo, sessionRepo, hub, cfg.PublicBaseURL)
+	reportHandler := api.NewReportHandler(reportService)
 	wsHandler := ws.NewHandler(hub, tokenService)
 
 	// Router
@@ -49,6 +54,7 @@ func main() {
 		AuthHandler:    authHandler,
 		QuizHandler:    quizHandler,
 		SessionHandler: sessionHandler,
+		ReportHandler:  reportHandler,
 		WSHandler:      wsHandler,
 		TokenService:   tokenService,
 	})
@@ -78,12 +84,17 @@ func main() {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
+	// Graceful shutdown order: httpServer.Shutdown -> hub.Shutdown -> worker.Shutdown -> db.Close (deferred)
+	if err := srv.Shutdown(ctx); err != nil {
+		log.Printf("[ERROR] Server shutdown error: %v", err)
+	}
+
 	if err := hub.Shutdown(ctx); err != nil {
 		log.Printf("[ERROR] WebSocket hub shutdown error: %v", err)
 	}
 
-	if err := srv.Shutdown(ctx); err != nil {
-		log.Printf("[ERROR] Server shutdown error: %v", err)
+	if err := worker.Shutdown(ctx); err != nil {
+		log.Printf("[ERROR] Async persistence worker shutdown error: %v", err)
 	}
 
 	log.Println("[INFO] Server exited cleanly.")

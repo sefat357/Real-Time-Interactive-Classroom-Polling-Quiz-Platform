@@ -15,7 +15,8 @@ const (
 const (
 	StatusLobby          = "LOBBY"
 	StatusQuestionActive = "QUESTION_ACTIVE"
-	StatusQuestionReveal = "QUESTION_REVEAL"
+	StatusQuestionClosed = "QUESTION_CLOSED"
+	StatusQuestionReveal = StatusQuestionClosed
 	StatusCompleted      = "COMPLETED"
 )
 
@@ -24,12 +25,14 @@ const (
 	// Host -> Server
 	MsgStartQuestion  = "START_QUESTION"
 	MsgRevealQuestion = "REVEAL_QUESTION"
+	MsgCloseQuestion  = "CLOSE_QUESTION"
 	MsgNextQuestion   = "NEXT_QUESTION"
 	MsgEndSession     = "END_SESSION"
 	MsgQAMarkAnswered = "QA_MARK_ANSWERED"
 
 	// Student / Any -> Server
 	MsgSubmitAnswer = "SUBMIT_ANSWER"
+	MsgLeaveSession = "LEAVE_SESSION"
 	MsgQASubmit     = "QA_SUBMIT"
 	MsgQAUpvote     = "QA_UPVOTE"
 
@@ -43,6 +46,8 @@ const (
 	MsgQuestionResult    = "QUESTION_RESULT"
 	MsgQAUpdate          = "QA_UPDATE"
 	MsgSessionEnd        = "SESSION_END"
+	MsgQuestionClosed    = "QUESTION_CLOSED"
+	MsgAnswersRevealed   = "ANSWERS_REVEALED"
 	MsgError             = "ERROR"
 )
 
@@ -144,9 +149,11 @@ type RoomStatePayload struct {
 	CurrentQuestion      *PublicQuestion    `json:"current_question,omitempty"`
 	Tallies              map[string]int     `json:"tallies,omitempty"`
 	CorrectOptionID      string             `json:"correct_option_id,omitempty"`
+	AnswersRevealed      bool               `json:"answers_revealed"`
 	HasAnswered          bool               `json:"has_answered"`
 	SelectedOptionID     string             `json:"selected_option_id,omitempty"`
 	MyScore              int                `json:"my_score"`
+	MyLastPoints         int                `json:"my_last_points,omitempty"`
 	Participants         []ParticipantInfo  `json:"participants,omitempty"`
 	Leaderboard          []LeaderboardEntry `json:"leaderboard,omitempty"`
 	QAItems              []QAItem           `json:"qa_items"`
@@ -196,7 +203,20 @@ type QuestionResultPayload struct {
 	CorrectOptionID string             `json:"correct_option_id,omitempty"`
 	Tallies         map[string]int     `json:"tallies"`
 	TotalResponses  int                `json:"total_responses"`
+	QuestionScores  map[string]int     `json:"question_scores,omitempty"`
 	Leaderboard     []LeaderboardEntry `json:"leaderboard"`
+}
+
+type QuestionClosedPayload struct {
+	QuestionID     string         `json:"question_id"`
+	QuestionIndex  int            `json:"question_index"`
+	TotalResponses int            `json:"total_responses"`
+	Tallies        map[string]int `json:"tallies"`
+}
+
+type AnswersRevealedPayload struct {
+	SessionID       string `json:"session_id"`
+	AnswersRevealed bool   `json:"answers_revealed"`
 }
 
 // QAUpdatePayload broadcasts the sorted Q&A list.
@@ -206,10 +226,11 @@ type QAUpdatePayload struct {
 
 // SessionEndPayload broadcasts the final leaderboard and Q&A summary.
 type SessionEndPayload struct {
-	SessionID   string             `json:"session_id"`
-	PIN         string             `json:"pin"`
-	Leaderboard []LeaderboardEntry `json:"leaderboard"`
-	QAItems     []QAItem           `json:"qa_items"`
+	SessionID       string             `json:"session_id"`
+	PIN             string             `json:"pin"`
+	AnswersRevealed bool               `json:"answers_revealed"`
+	Leaderboard     []LeaderboardEntry `json:"leaderboard"`
+	QAItems         []QAItem           `json:"qa_items"`
 }
 
 // ErrorPayload conveys a protocol or validation error to a client.

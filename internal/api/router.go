@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 
 	"github.com/sefat357/Real-Time-Interactive-Classroom-Polling-Quiz-Platform/internal/auth"
+	"github.com/sefat357/Real-Time-Interactive-Classroom-Polling-Quiz-Platform/internal/models"
 	"github.com/sefat357/Real-Time-Interactive-Classroom-Polling-Quiz-Platform/internal/ws"
 )
 
@@ -14,6 +15,7 @@ type RouterConfig struct {
 	AuthHandler    *AuthHandler
 	QuizHandler    *QuizHandler
 	SessionHandler *SessionHandler
+	ReportHandler  *ReportHandler
 	WSHandler      *ws.Handler
 	TokenService   *auth.TokenService
 	WebDir         string
@@ -35,28 +37,34 @@ func NewRouter(cfg RouterConfig) http.Handler {
 	mux.HandleFunc("POST /api/auth/register", cfg.AuthHandler.Register)
 	mux.HandleFunc("POST /api/auth/login", cfg.AuthHandler.Login)
 
-	// Protected Auth endpoints
+	// Protected Auth endpoints (any authenticated user)
 	protectedMe := cfg.TokenService.Middleware(http.HandlerFunc(cfg.AuthHandler.Me))
 	mux.Handle("GET /api/auth/me", protectedMe)
 
-	// Protected Quiz endpoints
-	createQuiz := cfg.TokenService.Middleware(http.HandlerFunc(cfg.QuizHandler.CreateQuiz))
-	listQuizzes := cfg.TokenService.Middleware(http.HandlerFunc(cfg.QuizHandler.ListQuizzes))
-	getQuiz := cfg.TokenService.Middleware(http.HandlerFunc(cfg.QuizHandler.GetQuiz))
-	deleteQuiz := cfg.TokenService.Middleware(http.HandlerFunc(cfg.QuizHandler.DeleteQuiz))
+	instructorOnly := func(h http.HandlerFunc) http.Handler {
+		return cfg.TokenService.Middleware(auth.RequireRole(models.RoleInstructor)(h))
+	}
 
-	mux.Handle("POST /api/quizzes", createQuiz)
-	mux.Handle("GET /api/quizzes", listQuizzes)
-	mux.Handle("GET /api/quizzes/{id}", getQuiz)
-	mux.Handle("DELETE /api/quizzes/{id}", deleteQuiz)
+	// Instructor-only Quiz endpoints
+	mux.Handle("POST /api/quizzes", instructorOnly(cfg.QuizHandler.CreateQuiz))
+	mux.Handle("GET /api/quizzes", instructorOnly(cfg.QuizHandler.ListQuizzes))
+	mux.Handle("GET /api/quizzes/{id}", instructorOnly(cfg.QuizHandler.GetQuiz))
+	mux.Handle("PUT /api/quizzes/{id}", instructorOnly(cfg.QuizHandler.UpdateQuiz))
+	mux.Handle("POST /api/quizzes/{id}/duplicate", instructorOnly(cfg.QuizHandler.DuplicateQuiz))
+	mux.Handle("DELETE /api/quizzes/{id}", instructorOnly(cfg.QuizHandler.DeleteQuiz))
 
-	// Session & WebSocket endpoints
+	// Session, Student History & WebSocket endpoints
 	if cfg.SessionHandler != nil {
-		createSession := cfg.TokenService.Middleware(http.HandlerFunc(cfg.SessionHandler.CreateSession))
-		listSessions := cfg.TokenService.Middleware(http.HandlerFunc(cfg.SessionHandler.ListSessions))
-		mux.Handle("POST /api/sessions", createSession)
-		mux.Handle("GET /api/sessions", listSessions)
+		mux.Handle("POST /api/sessions", instructorOnly(cfg.SessionHandler.CreateSession))
+		mux.Handle("GET /api/sessions", instructorOnly(cfg.SessionHandler.ListSessions))
+		mux.Handle("POST /api/sessions/{id}/reveal", instructorOnly(cfg.SessionHandler.SetSessionAnswersRevealed))
+		mux.Handle("GET /api/sessions/{id}/review", cfg.TokenService.OptionalMiddleware(http.HandlerFunc(cfg.SessionHandler.GetSessionReview)))
 		mux.HandleFunc("GET /api/sessions/{pin}", cfg.SessionHandler.GetSessionStatus)
+		mux.Handle("GET /api/student/history", cfg.TokenService.Middleware(http.HandlerFunc(cfg.SessionHandler.GetStudentHistory)))
+	}
+	if cfg.ReportHandler != nil {
+		mux.Handle("GET /api/sessions/{id}/report/csv", instructorOnly(cfg.ReportHandler.DownloadCSV))
+		mux.Handle("GET /api/sessions/{id}/report/pdf", instructorOnly(cfg.ReportHandler.DownloadPDF))
 	}
 	if cfg.WSHandler != nil {
 		mux.HandleFunc("GET /ws/sessions/{pin}", cfg.WSHandler.ServeWS)
@@ -65,6 +73,9 @@ func NewRouter(cfg RouterConfig) http.Handler {
 	// Static frontend assets
 	webDir := resolveWebDir(cfg.WebDir)
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
+		http.ServeFile(w, r, filepath.Join(webDir, "index.html"))
+	})
+	mux.HandleFunc("GET /student", func(w http.ResponseWriter, r *http.Request) {
 		http.ServeFile(w, r, filepath.Join(webDir, "index.html"))
 	})
 	mux.HandleFunc("GET /join", func(w http.ResponseWriter, r *http.Request) {

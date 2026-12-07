@@ -22,6 +22,7 @@ type SessionEndSummary struct {
 // PersistenceSink defines asynchronous callbacks invoked by a Room on state mutations.
 // Implementations must be non-blocking so the room event loop never stalls on disk I/O.
 type PersistenceSink interface {
+	OnParticipantJoin(p models.Participant)
 	OnResponse(resp models.Response)
 	OnQAEvent(qa models.QAQuestion)
 	OnSessionEnd(summary SessionEndSummary)
@@ -29,6 +30,9 @@ type PersistenceSink interface {
 
 // NoopSink is the default no-op PersistenceSink used when async DB persistence is not attached.
 type NoopSink struct{}
+
+// OnParticipantJoin implements PersistenceSink.
+func (NoopSink) OnParticipantJoin(models.Participant) {}
 
 // OnResponse implements PersistenceSink.
 func (NoopSink) OnResponse(models.Response) {}

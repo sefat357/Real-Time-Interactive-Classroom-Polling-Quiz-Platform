@@ -19,10 +19,17 @@ import (
 )
 
 type recordingSink struct {
-	mu        sync.Mutex
-	responses []models.Response
-	qaEvents  []models.QAQuestion
-	ended     []ws.SessionEndSummary
+	mu           sync.Mutex
+	participants []models.Participant
+	responses    []models.Response
+	qaEvents     []models.QAQuestion
+	ended        []ws.SessionEndSummary
+}
+
+func (s *recordingSink) OnParticipantJoin(p models.Participant) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.participants = append(s.participants, p)
 }
 
 func (s *recordingSink) OnResponse(resp models.Response) {
@@ -287,12 +294,11 @@ func TestHighConcurrency60StudentsAndQA(t *testing.T) {
 	startedEnv := host.waitForType(t, ws.MsgQuestionStarted, 3*time.Second)
 
 	// Verify is_correct is stripped from QUESTION_STARTED payload
-	if strings.Contains(string(startedEnv.Payload), "is_correct") {
-		t.Fatalf("QUESTION_STARTED payload leaked is_correct: %s", string(startedEnv.Payload))
+	if strings.Contains(string(startedEnv.Payload), "is_correct") || strings.Contains(string(startedEnv.Payload), "correct_index") || strings.Contains(string(startedEnv.Payload), "question_scores") {
+		t.Fatalf("QUESTION_STARTED payload leaked answer feedback: %s", string(startedEnv.Payload))
 	}
 	var qStarted ws.QuestionStartedPayload
 	_ = json.Unmarshal(startedEnv.Payload, &qStarted)
-
 	// Wait for all students to receive QUESTION_STARTED
 	var qWaitWG sync.WaitGroup
 	qWaitWG.Add(numStudents)
@@ -365,35 +371,37 @@ func TestHighConcurrency60StudentsAndQA(t *testing.T) {
 		return len(qa.Items) == 1 && qa.Items[0].Upvotes == numStudents-10
 	})
 
-	// Host reveals Question 1
-	host.send(t, ws.MsgRevealQuestion, nil)
-	resEnv := host.waitForType(t, ws.MsgQuestionResult, 3*time.Second)
-	var qResult ws.QuestionResultPayload
-	if err := json.Unmarshal(resEnv.Payload, &qResult); err != nil {
-		t.Fatalf("unmarshal question result: %v", err)
+	// Closing Question 1 reports only response totals and tallies, never correctness.
+	host.send(t, ws.MsgCloseQuestion, nil)
+	closedEnv := host.waitForType(t, ws.MsgQuestionClosed, 3*time.Second)
+	if strings.Contains(string(closedEnv.Payload), "correct_option_id") || strings.Contains(string(closedEnv.Payload), "correct_index") || strings.Contains(string(closedEnv.Payload), "question_scores") {
+		t.Fatalf("QUESTION_CLOSED leaked correctness data: %s", closedEnv.Payload)
+	}
+	var closed ws.QuestionClosedPayload
+	if err := json.Unmarshal(closedEnv.Payload, &closed); err != nil {
+		t.Fatalf("unmarshal question closed payload: %v", err)
+	}
+	if closed.TotalResponses != numStudents || closed.Tallies[correctOptID] != 40 || closed.Tallies[wrongOptID] != 20 {
+		t.Fatalf("unexpected closed-question counts: %+v", closed)
 	}
 
-	if qResult.CorrectOptionID != correctOptID {
-		t.Fatalf("expected correct_option_id %s, got %s", correctOptID, qResult.CorrectOptionID)
-	}
-	if qResult.TotalResponses != numStudents {
-		t.Fatalf("expected %d total responses, got %d", numStudents, qResult.TotalResponses)
-	}
-	if qResult.Tallies[correctOptID] != 40 || qResult.Tallies[wrongOptID] != 20 {
-		t.Fatalf("unexpected tallies: correct=%d wrong=%d", qResult.Tallies[correctOptID], qResult.Tallies[wrongOptID])
-	}
-	if len(qResult.Leaderboard) != numStudents {
-		t.Fatalf("expected %d leaderboard entries, got %d", numStudents, len(qResult.Leaderboard))
+	// The final podium is still broadcast only after the host ends the session.
+	host.send(t, ws.MsgEndSession, nil)
+	endEnv := host.waitForType(t, ws.MsgSessionEnd, 3*time.Second)
+	var endPayload ws.SessionEndPayload
+	_ = json.Unmarshal(endEnv.Payload, &endPayload)
+	if len(endPayload.Leaderboard) != numStudents {
+		t.Fatalf("expected %d entries in SESSION_END leaderboard, got %d", numStudents, len(endPayload.Leaderboard))
 	}
 
 	// Verify scoring bounds and descending rank order
 	correctScored := 0
 	zeroScored := 0
-	for idx, entry := range qResult.Leaderboard {
+	for idx, entry := range endPayload.Leaderboard {
 		if entry.Rank != idx+1 {
 			t.Fatalf("expected rank %d, got %d", idx+1, entry.Rank)
 		}
-		if idx > 0 && qResult.Leaderboard[idx-1].Score < entry.Score {
+		if idx > 0 && endPayload.Leaderboard[idx-1].Score < entry.Score {
 			t.Fatalf("leaderboard not sorted descending at index %d", idx)
 		}
 		if entry.Score > 0 {
@@ -415,15 +423,6 @@ func TestHighConcurrency60StudentsAndQA(t *testing.T) {
 	sink.mu.Unlock()
 	if respCount != numStudents {
 		t.Fatalf("expected sink to record %d responses, got %d", numStudents, respCount)
-	}
-
-	// Host ends session
-	host.send(t, ws.MsgEndSession, nil)
-	endEnv := host.waitForType(t, ws.MsgSessionEnd, 3*time.Second)
-	var endPayload ws.SessionEndPayload
-	_ = json.Unmarshal(endEnv.Payload, &endPayload)
-	if len(endPayload.Leaderboard) != numStudents {
-		t.Fatalf("expected %d entries in SESSION_END leaderboard, got %d", numStudents, len(endPayload.Leaderboard))
 	}
 
 	sink.mu.Lock()
@@ -479,9 +478,9 @@ func TestDuplicateAndPostExpiryRejection(t *testing.T) {
 		t.Fatalf("expected ALREADY_ANSWERED on duplicate submission, got %+v", errPayload)
 	}
 
-	// 3. Reveal Question -> post-reveal submission rejected
+	// 3. Close Question -> post-close submission rejected
 	host.send(t, ws.MsgRevealQuestion, nil)
-	stu.waitForType(t, ws.MsgQuestionResult, 2*time.Second)
+	stu.waitForType(t, ws.MsgQuestionClosed, 2*time.Second)
 
 	stu.send(t, ws.MsgSubmitAnswer, ws.SubmitAnswerPayload{
 		QuestionID: quiz.Questions[0].ID,
@@ -519,7 +518,7 @@ func TestAutoTickerRevealAndUnauthorizedCommands(t *testing.T) {
 		}
 	}
 
-	// Host starts question; server ticker should tick down 2 -> 1 -> 0 and auto-reveal
+	// Host starts question; server ticker should tick down 2 -> 1 -> 0 and close without revealing.
 	host.send(t, ws.MsgStartQuestion, nil)
 	stu.waitForType(t, ws.MsgQuestionStarted, 2*time.Second)
 
@@ -537,16 +536,103 @@ func TestAutoTickerRevealAndUnauthorizedCommands(t *testing.T) {
 		t.Fatalf("expected second tick remaining_sec=0, got %d", tick2.RemainingSec)
 	}
 
-	// Auto-transitioned to QUESTION_RESULT
-	resEnv := stu.waitForType(t, ws.MsgQuestionResult, 2*time.Second)
-	var res ws.QuestionResultPayload
-	_ = json.Unmarshal(resEnv.Payload, &res)
-	if res.QuestionID != quiz.Questions[0].ID {
-		t.Fatalf("expected result for question 0, got %s", res.QuestionID)
+	// Auto-transitioned to QUESTION_CLOSED without answer-key fields.
+	closedEnv := stu.waitForType(t, ws.MsgQuestionClosed, 2*time.Second)
+	var closed ws.QuestionClosedPayload
+	_ = json.Unmarshal(closedEnv.Payload, &closed)
+	if closed.QuestionID != quiz.Questions[0].ID {
+		t.Fatalf("expected closure for question 0, got %s", closed.QuestionID)
+	}
+	if strings.Contains(string(closedEnv.Payload), "correct_option_id") || strings.Contains(string(closedEnv.Payload), "correct_index") || strings.Contains(string(closedEnv.Payload), "question_scores") {
+		t.Fatalf("timer expiry leaked answer feedback: %s", closedEnv.Payload)
 	}
 
 	if summary := room.StatusSummary(); summary.Status != ws.StatusQuestionReveal {
-		t.Fatalf("expected room status QUESTION_REVEAL after ticker expiry, got %s", summary.Status)
+		t.Fatalf("expected room status QUESTION_CLOSED after ticker expiry, got %s", summary.Status)
+	}
+}
+
+func TestStudentLeavePreservesAnswerAndRoom(t *testing.T) {
+	instructorID := uuid.NewString()
+	quiz := makeSampleQuiz(instructorID, 15)
+	srv, _, room, _, _, hostToken := setupWSTestServer(t, quiz)
+
+	host := dialWS(t, wsURL(srv, fmt.Sprintf("/ws/sessions/%s?role=host&token=%s", room.PIN(), hostToken)))
+	defer host.close()
+	host.waitForType(t, ws.MsgRoomState, 2*time.Second)
+
+	leaver := dialWS(t, wsURL(srv, fmt.Sprintf("/ws/sessions/%s?role=student&nickname=Leaver&client_id=leaver-1", room.PIN())))
+	leaver.waitForType(t, ws.MsgRoomState, 2*time.Second)
+	remaining := dialWS(t, wsURL(srv, fmt.Sprintf("/ws/sessions/%s?role=student&nickname=Remaining&client_id=remaining-1", room.PIN())))
+	remaining.waitForType(t, ws.MsgRoomState, 2*time.Second)
+	defer remaining.close()
+
+	host.waitUntil(t, 3*time.Second, func(env ws.Envelope) bool {
+		if env.Type != ws.MsgParticipantUpdate {
+			return false
+		}
+		var update ws.ParticipantUpdatePayload
+		_ = json.Unmarshal(env.Payload, &update)
+		return update.ParticipantCount == 2
+	})
+
+	host.send(t, ws.MsgStartQuestion, nil)
+	leaver.waitForType(t, ws.MsgQuestionStarted, 2*time.Second)
+	remaining.waitForType(t, ws.MsgQuestionStarted, 2*time.Second)
+	leaver.send(t, ws.MsgSubmitAnswer, ws.SubmitAnswerPayload{
+		QuestionID: quiz.Questions[0].ID,
+		OptionID:   quiz.Questions[0].Options[0].ID,
+	})
+	leaver.waitForType(t, ws.MsgAnswerAck, 2*time.Second)
+
+	leaver.send(t, ws.MsgLeaveSession, nil)
+	leaver.close()
+
+	host.waitUntil(t, 3*time.Second, func(env ws.Envelope) bool {
+		if env.Type != ws.MsgParticipantUpdate {
+			return false
+		}
+		var update ws.ParticipantUpdatePayload
+		if err := json.Unmarshal(env.Payload, &update); err != nil || update.ParticipantCount != 1 {
+			return false
+		}
+		for _, participant := range update.Participants {
+			if participant.ClientID == "leaver-1" && !participant.Connected {
+				return true
+			}
+		}
+		return false
+	})
+
+	if got := room.StatusSummary().Status; got != ws.StatusQuestionActive {
+		t.Fatalf("expected room to remain active after leave, got %s", got)
+	}
+
+	remaining.send(t, ws.MsgSubmitAnswer, ws.SubmitAnswerPayload{
+		QuestionID: quiz.Questions[0].ID,
+		OptionID:   quiz.Questions[0].Options[0].ID,
+	})
+	remaining.waitForType(t, ws.MsgAnswerAck, 2*time.Second)
+	host.send(t, ws.MsgEndSession, nil)
+	endEnv := host.waitForType(t, ws.MsgSessionEnd, 2*time.Second)
+	var end ws.SessionEndPayload
+	if err := json.Unmarshal(endEnv.Payload, &end); err != nil {
+		t.Fatalf("unmarshal session end: %v", err)
+	}
+	if len(end.Leaderboard) != 2 {
+		t.Fatalf("expected both participants to remain on leaderboard, got %d entries", len(end.Leaderboard))
+	}
+	leaverFound := false
+	for _, entry := range end.Leaderboard {
+		if entry.ClientID == "leaver-1" {
+			leaverFound = true
+			if entry.Score < 500 {
+				t.Fatalf("expected leaving student score to remain saved, got %d", entry.Score)
+			}
+		}
+	}
+	if !leaverFound {
+		t.Fatal("expected leaving student to remain on leaderboard")
 	}
 }
 
@@ -611,9 +697,25 @@ func TestAbruptDisconnectAndReconnect(t *testing.T) {
 	var state ws.RoomStatePayload
 	_ = json.Unmarshal(stateEnv.Payload, &state)
 
-	if !state.HasAnswered || state.MyScore < 500 {
-		t.Fatalf("expected reconnected student to retain has_answered=true and score>=500, got %+v", state)
+	if !state.HasAnswered || state.MyScore != 0 || state.MyLastPoints != 0 {
+		t.Fatalf("expected reconnect state to retain the answer without exposing scores mid-quiz, got %+v", state)
 	}
+
+	host.send(t, ws.MsgEndSession, nil)
+	endEnv := reconnected.waitForType(t, ws.MsgSessionEnd, 2*time.Second)
+	var end ws.SessionEndPayload
+	if err := json.Unmarshal(endEnv.Payload, &end); err != nil {
+		t.Fatalf("unmarshal final podium: %v", err)
+	}
+	for _, entry := range end.Leaderboard {
+		if entry.ClientID == "cid-0" {
+			if entry.Score < 500 {
+				t.Fatalf("expected saved score on final podium, got %d", entry.Score)
+			}
+			return
+		}
+	}
+	t.Fatal("expected reconnected participant on final podium")
 }
 
 func TestWSHandshakeValidation(t *testing.T) {

@@ -20,6 +20,7 @@ type Claims struct {
 	UserID string `json:"user_id"`
 	Email  string `json:"email"`
 	Name   string `json:"name"`
+	Role   string `json:"role"`
 	jwt.RegisteredClaims
 }
 
@@ -55,10 +56,15 @@ func CheckPasswordHash(password, hash string) bool {
 // GenerateToken creates a signed JWT for the given user.
 func (s *TokenService) GenerateToken(user *models.User) (string, error) {
 	now := time.Now()
+	role := user.Role
+	if role == "" {
+		role = models.RoleInstructor
+	}
 	claims := Claims{
 		UserID: user.ID,
 		Email:  user.Email,
 		Name:   user.Name,
+		Role:   role,
 		RegisteredClaims: jwt.RegisteredClaims{
 			ExpiresAt: jwt.NewNumericDate(now.Add(s.expiry)),
 			IssuedAt:  jwt.NewNumericDate(now),

@@ -1,4 +1,4 @@
-import { getToken } from './api.js';
+import { api, getToken } from './api.js';
 
 const OPTION_COLORS = [
   'rgba(99, 102, 241, 0.85)',  // Indigo
@@ -60,6 +60,11 @@ export function initHostView({ onExit }) {
 
     // Completed elements
     finalLeaderboard: document.getElementById('host-final-leaderboard'),
+    revealAnswersBtn: document.getElementById('host-reveal-answers-btn'),
+    answersRevealedBadge: document.getElementById('host-answers-revealed-badge'),
+    answerReview: document.getElementById('host-answer-review'),
+    downloadCsvBtn: document.getElementById('host-download-csv-btn'),
+    downloadPdfBtn: document.getElementById('host-download-pdf-btn'),
     completedBackBtn: document.getElementById('host-completed-back-btn'),
 
     // Q&A sidebar
@@ -71,7 +76,9 @@ export function initHostView({ onExit }) {
   let currentPin = '';
   let chartInstance = null;
   let state = {
+    sessionId: '',
     status: 'LOBBY',
+    answersRevealed: false,
     quizTitle: '',
     currentQuestionIndex: -1,
     totalQuestions: 0,
@@ -277,6 +284,51 @@ export function initHostView({ onExit }) {
       .join('');
   }
 
+  function renderAnswerReview(review) {
+    el.answerReview.innerHTML = '';
+    review.questions.forEach((question, questionIndex) => {
+      const card = document.createElement('article');
+      card.className = 'rounded-2xl border border-slate-800 bg-slate-950/50 p-4 space-y-3';
+      const title = document.createElement('h3');
+      title.className = 'text-sm font-bold text-white leading-relaxed';
+      title.textContent = `${questionIndex + 1}. ${question.text}`;
+      card.appendChild(title);
+
+      const options = document.createElement('div');
+      options.className = 'space-y-2';
+      question.options.forEach((option, optionIndex) => {
+        const row = document.createElement('div');
+        const correct = optionIndex === question.correct_index;
+        row.className = `flex items-start justify-between gap-3 rounded-xl border px-3 py-2.5 text-sm ${
+          correct
+            ? 'border-emerald-500/50 bg-emerald-500/10 text-emerald-100'
+            : 'border-slate-800 bg-slate-900 text-slate-300'
+        }`;
+        const label = document.createElement('span');
+        label.className = 'min-w-0 break-words';
+        label.textContent = `${String.fromCharCode(65 + optionIndex)}. ${option.text}`;
+        row.appendChild(label);
+        const count = document.createElement('span');
+        count.className = 'shrink-0 text-xs font-semibold';
+        count.textContent = correct ? `Correct · ${option.count} picked` : `${option.count} picked`;
+        row.appendChild(count);
+        options.appendChild(row);
+      });
+      card.appendChild(options);
+      el.answerReview.appendChild(card);
+    });
+  }
+
+  async function loadAnswerReview() {
+    if (!state.sessionId) return;
+    try {
+      const review = await api.getSessionReview(state.sessionId);
+      renderAnswerReview(review);
+    } catch (err) {
+      showError(err.message || 'Unable to load answer key.');
+    }
+  }
+
   function renderQA() {
     const items = state.qaItems || [];
     el.qaCount.textContent = String(items.length);
@@ -344,7 +396,7 @@ export function initHostView({ onExit }) {
       el.lobbyPin.textContent = currentPin;
       el.startQuizBtn.disabled = state.totalQuestions === 0;
       renderRoster();
-    } else if (state.status === 'QUESTION_ACTIVE' || state.status === 'QUESTION_REVEAL') {
+    } else if (state.status === 'QUESTION_ACTIVE' || state.status === 'QUESTION_CLOSED') {
       el.questionPanel.classList.remove('hidden');
       const q = state.currentQuestion;
       el.qProgress.textContent = `Question ${state.currentQuestionIndex + 1} of ${state.totalQuestions}`;
@@ -365,27 +417,19 @@ export function initHostView({ onExit }) {
         el.revealNowBtn.classList.add('hidden');
         el.nextQuestionBtn.classList.remove('hidden');
         const isLast = state.currentQuestionIndex + 1 >= state.totalQuestions;
-        el.nextQuestionBtn.textContent = isLast ? 'Finish & Show Results →' : 'Next Question →';
-
-        if (state.correctOptionId && q && q.options) {
-          const correctIdx = q.options.findIndex((o) => o.id === state.correctOptionId);
-          if (correctIdx >= 0) {
-            el.revealBanner.textContent = `Correct Answer: ${String.fromCharCode(65 + correctIdx)}. ${q.options[correctIdx].option_text}`;
-            el.revealBanner.classList.remove('hidden');
-          } else {
-            el.revealBanner.classList.add('hidden');
-          }
-        } else {
-          el.revealBanner.textContent = 'Poll Results Revealed';
-          el.revealBanner.classList.remove('hidden');
-        }
-
-        el.leaderboardWrap.classList.remove('hidden');
-        renderLeaderboard(el.leaderboardList, state.leaderboard, 5);
+        el.nextQuestionBtn.textContent = isLast ? 'End Quiz →' : 'Next Question →';
+        el.revealBanner.textContent = `Question closed. ${totalResp} responses received. Ready for the next question or end of quiz.`;
+        el.revealBanner.classList.remove('hidden');
+        el.leaderboardWrap.classList.add('hidden');
       }
     } else if (state.status === 'COMPLETED') {
       el.completedPanel.classList.remove('hidden');
       renderLeaderboard(el.finalLeaderboard, state.leaderboard, 10);
+      el.revealAnswersBtn.textContent = state.answersRevealed ? 'Hide Answers from Students' : 'Reveal Answers to Students';
+      el.revealAnswersBtn.className = state.answersRevealed
+        ? 'px-4 py-2.5 rounded-xl text-sm font-bold bg-emerald-600 hover:bg-emerald-500 text-white transition cursor-pointer'
+        : 'px-4 py-2.5 rounded-xl text-sm font-bold bg-amber-500 hover:bg-amber-400 text-slate-950 transition cursor-pointer';
+      el.answersRevealedBadge.classList.toggle('hidden', !state.answersRevealed);
     }
 
     renderQA();
@@ -395,7 +439,9 @@ export function initHostView({ onExit }) {
     const p = env.payload || {};
     switch (env.type) {
       case 'ROOM_STATE':
+        state.sessionId = p.session_id || state.sessionId;
         state.status = p.status || 'LOBBY';
+        state.answersRevealed = Boolean(p.answers_revealed);
         state.quizTitle = p.quiz_title || state.quizTitle;
         state.currentQuestionIndex = p.current_question_index ?? -1;
         state.totalQuestions = p.total_questions || 0;
@@ -409,6 +455,7 @@ export function initHostView({ onExit }) {
         state.leaderboard = p.leaderboard || [];
         state.qaItems = p.qa_items || [];
         renderStage();
+        if (state.status === 'COMPLETED') loadAnswerReview();
         break;
 
       case 'PARTICIPANT_UPDATE':
@@ -459,12 +506,12 @@ export function initHostView({ onExit }) {
         break;
       }
 
+      case 'QUESTION_CLOSED':
       case 'QUESTION_RESULT':
-        state.status = 'QUESTION_REVEAL';
+        state.status = 'QUESTION_CLOSED';
         state.remainingSec = 0;
-        state.correctOptionId = p.correct_option_id || '';
+        state.correctOptionId = '';
         state.tallies = p.tallies || state.tallies;
-        state.leaderboard = p.leaderboard || [];
         renderStage();
         break;
 
@@ -474,9 +521,18 @@ export function initHostView({ onExit }) {
         break;
 
       case 'SESSION_END':
+        state.sessionId = p.session_id || state.sessionId;
         state.status = 'COMPLETED';
+        state.answersRevealed = Boolean(p.answers_revealed);
         state.leaderboard = p.leaderboard || [];
         state.qaItems = p.qa_items || state.qaItems;
+        renderStage();
+        loadAnswerReview();
+        break;
+
+      case 'ANSWERS_REVEALED':
+        if (p.session_id && p.session_id !== state.sessionId) break;
+        state.answersRevealed = Boolean(p.answers_revealed);
         renderStage();
         break;
 
@@ -490,7 +546,9 @@ export function initHostView({ onExit }) {
     disconnect();
     currentPin = pin;
     state = {
+      sessionId: '',
       status: 'LOBBY',
+      answersRevealed: false,
       quizTitle,
       currentQuestionIndex: -1,
       totalQuestions: 0,
@@ -504,6 +562,7 @@ export function initHostView({ onExit }) {
       leaderboard: [],
       qaItems: [],
     };
+    el.answerReview.innerHTML = '';
     showError('');
     renderQRCode(pin);
     renderStage();
@@ -550,9 +609,24 @@ export function initHostView({ onExit }) {
   }
 
   el.startQuizBtn.addEventListener('click', () => sendWS('START_QUESTION'));
-  el.revealNowBtn.addEventListener('click', () => sendWS('REVEAL_QUESTION'));
+  el.revealNowBtn.addEventListener('click', () => sendWS('CLOSE_QUESTION'));
   el.nextQuestionBtn.addEventListener('click', () => sendWS('NEXT_QUESTION'));
   el.endSessionBtn.addEventListener('click', () => sendWS('END_SESSION'));
+
+  el.revealAnswersBtn.addEventListener('click', async () => {
+    if (!state.sessionId || state.status !== 'COMPLETED') return;
+    const revealed = !state.answersRevealed;
+    el.revealAnswersBtn.disabled = true;
+    try {
+      const result = await api.setSessionAnswersRevealed(state.sessionId, revealed);
+      state.answersRevealed = Boolean(result.answers_revealed);
+      renderStage();
+    } catch (err) {
+      showError(err.message || 'Unable to update answer visibility.');
+    } finally {
+      el.revealAnswersBtn.disabled = false;
+    }
+  });
 
   el.copyUrlBtn.addEventListener('click', async () => {
     const url = el.joinUrlText.textContent;
@@ -574,6 +648,27 @@ export function initHostView({ onExit }) {
   };
   el.exitBtn.addEventListener('click', handleExit);
   el.completedBackBtn.addEventListener('click', handleExit);
+
+  async function triggerReportDownload(btn, format) {
+    if (!state.sessionId) {
+      showError('Session ID unavailable for report download.');
+      return;
+    }
+    const orig = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = 'Generating...';
+    try {
+      await api.downloadSessionReport(state.sessionId, format, `session-${currentPin}-report.${format}`);
+    } catch (err) {
+      showError(err.message || `Failed to download ${format.toUpperCase()} report.`);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = orig;
+    }
+  }
+
+  el.downloadCsvBtn.addEventListener('click', () => triggerReportDownload(el.downloadCsvBtn, 'csv'));
+  el.downloadPdfBtn.addEventListener('click', () => triggerReportDownload(el.downloadPdfBtn, 'pdf'));
 
   return { connect, disconnect };
 }

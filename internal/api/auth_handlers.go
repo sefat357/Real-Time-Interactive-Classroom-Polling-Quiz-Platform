@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"regexp"
 	"strings"
 	"time"
 
@@ -12,6 +13,8 @@ import (
 	"github.com/sefat357/Real-Time-Interactive-Classroom-Polling-Quiz-Platform/internal/db"
 	"github.com/sefat357/Real-Time-Interactive-Classroom-Polling-Quiz-Platform/internal/models"
 )
+
+var emailRegex = regexp.MustCompile(`^[^\s@]+@[^\s@]+\.[^\s@]+$`)
 
 // AuthHandler handles authentication endpoints.
 type AuthHandler struct {
@@ -27,7 +30,7 @@ func NewAuthHandler(userRepo *db.UserRepo, tokenService *auth.TokenService) *Aut
 	}
 }
 
-// Register registers a new instructor account.
+// Register registers a new user account (instructor or student).
 func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 	var req models.RegisterRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -37,17 +40,22 @@ func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 
 	req.Name = strings.TrimSpace(req.Name)
 	req.Email = strings.ToLower(strings.TrimSpace(req.Email))
+	req.Role = strings.ToLower(strings.TrimSpace(req.Role))
 
 	if req.Name == "" {
 		Error(w, http.StatusBadRequest, "name is required")
 		return
 	}
-	if req.Email == "" || !strings.Contains(req.Email, "@") {
+	if req.Email == "" || !emailRegex.MatchString(req.Email) {
 		Error(w, http.StatusBadRequest, "valid email is required")
 		return
 	}
-	if len(req.Password) < 6 {
-		Error(w, http.StatusBadRequest, "password must be at least 6 characters")
+	if len(req.Password) < 8 {
+		Error(w, http.StatusBadRequest, "password must be at least 8 characters")
+		return
+	}
+	if req.Role != models.RoleInstructor && req.Role != models.RoleStudent {
+		Error(w, http.StatusBadRequest, "role must be 'instructor' or 'student'")
 		return
 	}
 
@@ -62,12 +70,13 @@ func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 		Name:         req.Name,
 		Email:        req.Email,
 		PasswordHash: hash,
+		Role:         req.Role,
 		CreatedAt:    time.Now().UTC(),
 	}
 
 	if err := h.userRepo.CreateUser(r.Context(), &user); err != nil {
 		if errors.Is(err, db.ErrDuplicateEmail) {
-			Error(w, http.StatusConflict, "email already registered")
+			Error(w, http.StatusConflict, "an account with this email already exists")
 			return
 		}
 		Error(w, http.StatusInternalServerError, "failed to create user account")
@@ -86,13 +95,14 @@ func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 			ID:        user.ID,
 			Name:      user.Name,
 			Email:     user.Email,
+			Role:      user.Role,
 			CreatedAt: user.CreatedAt,
 		},
 	}
 	JSON(w, http.StatusCreated, res)
 }
 
-// Login authenticates an instructor and returns a JWT.
+// Login authenticates an instructor or student and returns a JWT.
 func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 	var req models.LoginRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -133,13 +143,14 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 			ID:        user.ID,
 			Name:      user.Name,
 			Email:     user.Email,
+			Role:      user.Role,
 			CreatedAt: user.CreatedAt,
 		},
 	}
 	JSON(w, http.StatusOK, res)
 }
 
-// Me returns the profile of the currently authenticated instructor.
+// Me returns the profile of the currently authenticated user.
 func (h *AuthHandler) Me(w http.ResponseWriter, r *http.Request) {
 	claims, ok := auth.UserFromContext(r.Context())
 	if !ok {
@@ -161,6 +172,7 @@ func (h *AuthHandler) Me(w http.ResponseWriter, r *http.Request) {
 		ID:        user.ID,
 		Name:      user.Name,
 		Email:     user.Email,
+		Role:      user.Role,
 		CreatedAt: user.CreatedAt,
 	}
 	JSON(w, http.StatusOK, res)

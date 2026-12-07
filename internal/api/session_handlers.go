@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -142,4 +143,143 @@ func (h *SessionHandler) ListSessions(w http.ResponseWriter, r *http.Request) {
 	}
 
 	JSON(w, http.StatusOK, items)
+}
+
+// GetStudentHistory returns past and active sessions joined by the currently authenticated student.
+func (h *SessionHandler) GetStudentHistory(w http.ResponseWriter, r *http.Request) {
+	claims, ok := auth.UserFromContext(r.Context())
+	if !ok {
+		Error(w, http.StatusUnauthorized, "unauthorized")
+		return
+	}
+
+	items, err := h.sessionRepo.GetStudentSessionHistory(r.Context(), claims.UserID)
+	if err != nil {
+		Error(w, http.StatusInternalServerError, "failed to retrieve student session history")
+		return
+	}
+
+	for i := range items {
+		if room, exists := h.hub.GetRoom(items[i].PIN); exists && room.SessionID() == items[i].SessionID {
+			items[i].Status = room.StatusSummary().Status
+		}
+	}
+
+	JSON(w, http.StatusOK, items)
+}
+
+// SetSessionAnswersRevealed changes post-session answer visibility for the owning instructor.
+func (h *SessionHandler) SetSessionAnswersRevealed(w http.ResponseWriter, r *http.Request) {
+	claims, ok := auth.UserFromContext(r.Context())
+	if !ok {
+		Error(w, http.StatusUnauthorized, "unauthorized")
+		return
+	}
+	if err := h.hub.Flush(r.Context()); err != nil {
+		Error(w, http.StatusInternalServerError, "failed to flush session responses")
+		return
+	}
+	var req struct {
+		Revealed *bool `json:"revealed"`
+	}
+	revealed := true
+	if r.Body != nil {
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
+			Error(w, http.StatusBadRequest, "invalid json request body")
+			return
+		}
+	}
+	if req.Revealed != nil {
+		revealed = *req.Revealed
+	}
+	sessionID := strings.TrimSpace(r.PathValue("id"))
+	err := h.sessionRepo.SetSessionAnswersRevealed(r.Context(), sessionID, claims.UserID, revealed)
+	switch {
+	case errors.Is(err, db.ErrNotFound):
+		Error(w, http.StatusNotFound, "session not found")
+		return
+	case errors.Is(err, db.ErrForbidden):
+		Error(w, http.StatusForbidden, "forbidden: you do not own this session")
+		return
+	case errors.Is(err, db.ErrSessionActive):
+		Error(w, http.StatusConflict, "session is still in progress")
+		return
+	case err != nil:
+		Error(w, http.StatusInternalServerError, "failed to update answer visibility")
+		return
+	}
+
+	h.hub.SetSessionAnswersRevealed(sessionID, revealed)
+	JSON(w, http.StatusOK, map[string]any{
+		"session_id":       sessionID,
+		"answers_revealed": revealed,
+	})
+}
+
+// GetSessionReview returns an answer key to the owner or to a participant after instructor reveal.
+func (h *SessionHandler) GetSessionReview(w http.ResponseWriter, r *http.Request) {
+	if err := h.hub.Flush(r.Context()); err != nil {
+		Error(w, http.StatusInternalServerError, "failed to flush session responses")
+		return
+	}
+	sessionID := strings.TrimSpace(r.PathValue("id"))
+	session, err := h.sessionRepo.GetSessionByID(r.Context(), sessionID)
+	if err != nil {
+		if errors.Is(err, db.ErrNotFound) {
+			Error(w, http.StatusNotFound, "session not found")
+			return
+		}
+		Error(w, http.StatusInternalServerError, "failed to load session")
+		return
+	}
+	if session.Status != "COMPLETED" && session.Status != "ENDED" {
+		Error(w, http.StatusConflict, "Session is still in progress")
+		return
+	}
+
+	claims, authenticated := auth.UserFromContext(r.Context())
+	instructor := authenticated && claims.Role == models.RoleInstructor
+	var userID, participantID string
+	if instructor {
+		if claims.UserID != session.InstructorID {
+			Error(w, http.StatusForbidden, "forbidden: you do not own this session")
+			return
+		}
+	} else if authenticated {
+		if claims.Role != models.RoleStudent {
+			Error(w, http.StatusForbidden, "forbidden: student role required")
+			return
+		}
+		userID = claims.UserID
+	} else {
+		participantID = strings.TrimSpace(r.URL.Query().Get("participant_id"))
+		if participantID == "" {
+			if nickname := strings.TrimSpace(r.URL.Query().Get("nickname")); nickname != "" {
+				participantID = "nickname:" + nickname
+			}
+		}
+		if participantID == "" {
+			Error(w, http.StatusBadRequest, "participant_id or nickname is required")
+			return
+		}
+	}
+
+	review, err := h.sessionRepo.GetSessionReview(r.Context(), sessionID, userID, participantID)
+	if err != nil {
+		if errors.Is(err, db.ErrNotFound) {
+			Error(w, http.StatusNotFound, "session not found")
+			return
+		}
+		Error(w, http.StatusInternalServerError, "failed to load session review")
+		return
+	}
+	if !instructor && !review.ParticipantMatched {
+		Error(w, http.StatusForbidden, "participant not found in this session")
+		return
+	}
+	if !instructor && !review.AnswersRevealed {
+		Error(w, http.StatusForbidden, "Answers have not been revealed by the instructor yet.")
+		return
+	}
+	JSON(w, http.StatusOK, review)
 }

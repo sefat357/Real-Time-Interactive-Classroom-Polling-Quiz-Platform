@@ -2,12 +2,20 @@ package models
 
 import "time"
 
-// User represents an instructor account.
+const (
+	// RoleInstructor identifies an instructor account capable of managing quizzes and hosting sessions.
+	RoleInstructor = "instructor"
+	// RoleStudent identifies a student account capable of joining sessions and viewing personal history.
+	RoleStudent = "student"
+)
+
+// User represents a registered platform account (instructor or student).
 type User struct {
 	ID           string    `json:"id"`
 	Name         string    `json:"name"`
 	Email        string    `json:"email"`
 	PasswordHash string    `json:"-"`
+	Role         string    `json:"role"`
 	CreatedAt    time.Time `json:"created_at"`
 }
 
@@ -16,6 +24,7 @@ type UserResponse struct {
 	ID        string    `json:"id"`
 	Name      string    `json:"name"`
 	Email     string    `json:"email"`
+	Role      string    `json:"role"`
 	CreatedAt time.Time `json:"created_at"`
 }
 
@@ -24,6 +33,7 @@ type RegisterRequest struct {
 	Name     string `json:"name"`
 	Email    string `json:"email"`
 	Password string `json:"password"`
+	Role     string `json:"role"`
 }
 
 // LoginRequest contains login credentials.
@@ -66,6 +76,8 @@ type Quiz struct {
 	Title         string     `json:"title"`
 	Description   string     `json:"description"`
 	QuestionCount int        `json:"question_count,omitempty"`
+	SessionCount  int        `json:"session_count"`
+	CanEdit       bool       `json:"can_edit"`
 	CreatedAt     time.Time  `json:"created_at"`
 	Questions     []Question `json:"questions,omitempty"`
 }
@@ -94,13 +106,14 @@ type CreateQuizRequest struct {
 
 // Session represents a live quiz room run by an instructor.
 type Session struct {
-	ID           string     `json:"id"`
-	QuizID       string     `json:"quiz_id"`
-	InstructorID string     `json:"instructor_id"`
-	PIN          string     `json:"pin"`
-	Status       string     `json:"status"` // LOBBY, QUESTION_ACTIVE, QUESTION_REVEAL, COMPLETED
-	StartedAt    time.Time  `json:"started_at"`
-	EndedAt      *time.Time `json:"ended_at,omitempty"`
+	ID              string     `json:"id"`
+	QuizID          string     `json:"quiz_id"`
+	InstructorID    string     `json:"instructor_id"`
+	PIN             string     `json:"pin"`
+	Status          string     `json:"status"`
+	AnswersRevealed bool       `json:"answers_revealed"`
+	StartedAt       time.Time  `json:"started_at"`
+	EndedAt         *time.Time `json:"ended_at,omitempty"`
 }
 
 // CreateSessionRequest contains the quiz_id to launch a live session.
@@ -119,14 +132,40 @@ type CreateSessionResponse struct {
 
 // SessionListItem represents a historical or active session summary for the instructor dashboard.
 type SessionListItem struct {
-	ID           string     `json:"id"`
-	QuizID       string     `json:"quiz_id"`
-	QuizTitle    string     `json:"quiz_title"`
-	InstructorID string     `json:"instructor_id"`
-	PIN          string     `json:"pin"`
-	Status       string     `json:"status"`
-	StartedAt    time.Time  `json:"started_at"`
-	EndedAt      *time.Time `json:"ended_at,omitempty"`
+	ID              string     `json:"id"`
+	QuizID          string     `json:"quiz_id"`
+	QuizTitle       string     `json:"quiz_title"`
+	InstructorID    string     `json:"instructor_id"`
+	PIN             string     `json:"pin"`
+	Status          string     `json:"status"`
+	AnswersRevealed bool       `json:"answers_revealed"`
+	StartedAt       time.Time  `json:"started_at"`
+	EndedAt         *time.Time `json:"ended_at,omitempty"`
+}
+
+type SessionReview struct {
+	SessionID          string                  `json:"session_id"`
+	QuizTitle          string                  `json:"quiz_title"`
+	Status             string                  `json:"status"`
+	AnswersRevealed    bool                    `json:"answers_revealed"`
+	Questions          []SessionReviewQuestion `json:"questions"`
+	ParticipantMatched bool                    `json:"-"`
+}
+
+type SessionReviewQuestion struct {
+	QuestionID     string                `json:"question_id"`
+	Text           string                `json:"text"`
+	QuestionType   string                `json:"question_type"`
+	Options        []SessionReviewOption `json:"options"`
+	CorrectIndex   int                   `json:"correct_index"`
+	SelectedOption *int                  `json:"selected_option"`
+	IsCorrect      bool                  `json:"is_correct"`
+	PointsEarned   int                   `json:"points_earned"`
+}
+
+type SessionReviewOption struct {
+	Text  string `json:"text"`
+	Count int    `json:"count"`
 }
 
 // Response represents a student's answer submission for a question.
@@ -153,4 +192,27 @@ type QAQuestion struct {
 	Upvotes         int       `json:"upvotes"`
 	IsAnswered      bool      `json:"is_answered"`
 	CreatedAt       time.Time `json:"created_at"`
+}
+
+// Participant represents a student participant record persisted per session.
+type Participant struct {
+	ID        string    `json:"id"`
+	SessionID string    `json:"session_id"`
+	ClientID  string    `json:"client_id"`
+	UserID    *string   `json:"user_id,omitempty"`
+	Nickname  string    `json:"nickname"`
+	Score     int       `json:"score"`
+	JoinedAt  time.Time `json:"joined_at"`
+}
+
+// StudentSessionHistoryItem represents a session joined by an authenticated student.
+type StudentSessionHistoryItem struct {
+	SessionID       string    `json:"session_id"`
+	QuizTitle       string    `json:"quiz_title"`
+	PIN             string    `json:"pin"`
+	JoinedAt        time.Time `json:"joined_at"`
+	Score           int       `json:"score"`
+	Rank            int       `json:"rank,omitempty"`
+	Status          string    `json:"status"`
+	AnswersRevealed bool      `json:"answers_revealed"`
 }

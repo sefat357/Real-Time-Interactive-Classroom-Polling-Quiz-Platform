@@ -42,6 +42,7 @@ type Client struct {
 
 	role     string
 	clientID string
+	userID   *string
 	nickname string
 }
 

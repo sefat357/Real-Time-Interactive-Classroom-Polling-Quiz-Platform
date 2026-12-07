@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/gorilla/websocket"
 	"github.com/sefat357/Real-Time-Interactive-Classroom-Polling-Quiz-Platform/internal/auth"
+	"github.com/sefat357/Real-Time-Interactive-Classroom-Polling-Quiz-Platform/internal/models"
 )
 
 var upgrader = websocket.Upgrader{
@@ -48,6 +49,7 @@ func (h *Handler) ServeWS(w http.ResponseWriter, r *http.Request) {
 
 	role := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("role")))
 	var clientID, nickname string
+	var authUserID *string
 
 	switch role {
 	case RoleHost:
@@ -66,6 +68,11 @@ func (h *Handler) ServeWS(w http.ResponseWriter, r *http.Request) {
 		claims, err := h.tokenService.ValidateToken(token)
 		if err != nil {
 			writeJSONError(w, http.StatusUnauthorized, "invalid or expired token")
+			return
+		}
+
+		if claims.Role != "" && claims.Role != models.RoleInstructor {
+			writeJSONError(w, http.StatusForbidden, "forbidden: instructor role required to host a session")
 			return
 		}
 
@@ -91,6 +98,22 @@ func (h *Handler) ServeWS(w http.ResponseWriter, r *http.Request) {
 			clientID = uuid.NewString()
 		}
 
+		// Optional student authentication: attach user_id when a valid JWT is supplied,
+		// while preserving zero-auth guest joining when no token is provided.
+		token := strings.TrimSpace(r.URL.Query().Get("token"))
+		if token == "" {
+			authHeader := r.Header.Get("Authorization")
+			if parts := strings.SplitN(authHeader, " ", 2); len(parts) == 2 && strings.EqualFold(parts[0], "Bearer") {
+				token = strings.TrimSpace(parts[1])
+			}
+		}
+		if token != "" {
+			if claims, err := h.tokenService.ValidateToken(token); err == nil && claims.UserID != "" {
+				uid := claims.UserID
+				authUserID = &uid
+			}
+		}
+
 	default:
 		writeJSONError(w, http.StatusBadRequest, "role query parameter must be 'host' or 'student'")
 		return
@@ -102,6 +125,7 @@ func (h *Handler) ServeWS(w http.ResponseWriter, r *http.Request) {
 	}
 
 	client := NewClient(room, conn, role, clientID, nickname)
+	client.userID = authUserID
 
 	select {
 	case room.register <- client:

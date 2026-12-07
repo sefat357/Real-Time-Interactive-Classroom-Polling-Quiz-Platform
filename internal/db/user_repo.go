@@ -28,11 +28,17 @@ func NewUserRepo(db *sql.DB) *UserRepo {
 
 // CreateUser inserts a new user record.
 func (r *UserRepo) CreateUser(ctx context.Context, user *models.User) error {
+	role := user.Role
+	if role == "" {
+		role = models.RoleInstructor
+		user.Role = role
+	}
+
 	query := `
-		INSERT INTO users (id, name, email, password_hash, created_at)
-		VALUES (?, ?, ?, ?, ?)
+		INSERT INTO users (id, name, email, password_hash, role, created_at)
+		VALUES (?, ?, ?, ?, ?, ?)
 	`
-	_, err := r.db.ExecContext(ctx, query, user.ID, user.Name, user.Email, user.PasswordHash, user.CreatedAt)
+	_, err := r.db.ExecContext(ctx, query, user.ID, user.Name, user.Email, user.PasswordHash, role, user.CreatedAt)
 	if err != nil {
 		if stringsContainsAny(err.Error(), "UNIQUE constraint failed", "UNIQUE constraint") {
 			return ErrDuplicateEmail
@@ -45,7 +51,7 @@ func (r *UserRepo) CreateUser(ctx context.Context, user *models.User) error {
 // GetUserByEmail finds a user by email.
 func (r *UserRepo) GetUserByEmail(ctx context.Context, email string) (*models.User, error) {
 	query := `
-		SELECT id, name, email, password_hash, created_at
+		SELECT id, name, email, password_hash, role, created_at
 		FROM users
 		WHERE email = ?
 	`
@@ -55,6 +61,7 @@ func (r *UserRepo) GetUserByEmail(ctx context.Context, email string) (*models.Us
 		&user.Name,
 		&user.Email,
 		&user.PasswordHash,
+		&user.Role,
 		&user.CreatedAt,
 	)
 	if err != nil {
@@ -69,7 +76,7 @@ func (r *UserRepo) GetUserByEmail(ctx context.Context, email string) (*models.Us
 // GetUserByID finds a user by ID.
 func (r *UserRepo) GetUserByID(ctx context.Context, id string) (*models.User, error) {
 	query := `
-		SELECT id, name, email, password_hash, created_at
+		SELECT id, name, email, password_hash, role, created_at
 		FROM users
 		WHERE id = ?
 	`
@@ -79,6 +86,7 @@ func (r *UserRepo) GetUserByID(ctx context.Context, id string) (*models.User, er
 		&user.Name,
 		&user.Email,
 		&user.PasswordHash,
+		&user.Role,
 		&user.CreatedAt,
 	)
 	if err != nil {

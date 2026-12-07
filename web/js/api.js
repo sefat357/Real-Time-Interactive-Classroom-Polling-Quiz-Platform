@@ -91,6 +91,17 @@ export const api = {
       body: JSON.stringify(payload),
     }),
 
+  updateQuiz: (quizId, payload) =>
+    apiFetch(`/api/quizzes/${encodeURIComponent(quizId)}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+
+  duplicateQuiz: (quizId) =>
+    apiFetch(`/api/quizzes/${encodeURIComponent(quizId)}/duplicate`, {
+      method: 'POST',
+    }),
+
   deleteQuiz: (id) =>
     apiFetch(`/api/quizzes/${encodeURIComponent(id)}`, {
       method: 'DELETE',
@@ -104,8 +115,65 @@ export const api = {
 
   listSessions: () => apiFetch('/api/sessions'),
 
+  getStudentHistory: () => apiFetch('/api/student/history'),
+
+  setSessionAnswersRevealed: (sessionId, revealed = true) =>
+    apiFetch(`/api/sessions/${encodeURIComponent(sessionId)}/reveal`, {
+      method: 'POST',
+      body: JSON.stringify({ revealed }),
+    }),
+
+  getSessionReview: (sessionId, params = {}) => {
+    const query = new URLSearchParams(params).toString();
+    return apiFetch(`/api/sessions/${encodeURIComponent(sessionId)}/review${query ? `?${query}` : ''}`);
+  },
+
   getSessionStatus: (pin) =>
     apiFetch(`/api/sessions/${encodeURIComponent(pin)}`, {
       skipAuthRedirect: true,
     }),
+
+  downloadSessionReport: async (sessionId, format, fallbackFilename) => {
+    const ext = format === 'pdf' ? 'pdf' : 'csv';
+    const token = getToken();
+    const res = await fetch(`/api/sessions/${encodeURIComponent(sessionId)}/report/${ext}`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+
+    if (res.status === 401) {
+      clearToken();
+      if (typeof onUnauthorizedHandler === 'function') {
+        onUnauthorizedHandler();
+      }
+      throw new Error('Session expired. Please sign in again.');
+    }
+
+    if (!res.ok) {
+      let msg = `Failed to download ${ext.toUpperCase()} report (${res.status})`;
+      try {
+        const data = await res.json();
+        if (data && (data.error || data.message)) {
+          msg = data.error || data.message;
+        }
+      } catch (_) {}
+      throw new Error(msg);
+    }
+
+    let filename = fallbackFilename || `session-report.${ext}`;
+    const disp = res.headers.get('Content-Disposition') || '';
+    const match = disp.match(/filename="?([^"]+)"?/i);
+    if (match && match[1]) {
+      filename = match[1];
+    }
+
+    const blob = await res.blob();
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.URL.revokeObjectURL(url);
+  },
 };

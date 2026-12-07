@@ -109,6 +109,31 @@ func (h *Hub) ActiveRoomCount() int {
 	return len(h.rooms)
 }
 
+// Flush waits until all persistence events queued before the call are committed.
+func (h *Hub) Flush(ctx context.Context) error {
+	if flusher, ok := h.sink.(interface{ Flush(context.Context) error }); ok {
+		return flusher.Flush(ctx)
+	}
+	return nil
+}
+
+// SetSessionAnswersRevealed updates and broadcasts the visibility state for a tracked session.
+func (h *Hub) SetSessionAnswersRevealed(sessionID string, revealed bool) bool {
+	h.mu.RLock()
+	var target *Room
+	for _, room := range h.rooms {
+		if room.SessionID() == sessionID {
+			target = room
+			break
+		}
+	}
+	h.mu.RUnlock()
+	if target == nil {
+		return false
+	}
+	return target.SetAnswersRevealed(revealed)
+}
+
 func (h *Hub) generateUniquePINLocked() (string, error) {
 	const maxAttempts = 1000
 	pinRange := big.NewInt(900000) // [0, 899999] + 100000 => [100000, 999999]

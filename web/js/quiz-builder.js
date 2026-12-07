@@ -21,10 +21,13 @@ export function initQuizBuilder({ onSaved, onCancel }) {
   const questionsContainer = document.getElementById('qb-questions');
   const addQuestionBtn = document.getElementById('qb-add-question');
   const saveBtn = document.getElementById('qb-save');
+  const heading = document.getElementById('qb-heading');
+  const saveLabel = document.getElementById('qb-save-label');
   const cancelBtn = document.getElementById('qb-cancel');
   const errorBox = document.getElementById('qb-error');
 
   let questions = [createDefaultQuestion()];
+  let editingQuizId = null;
 
   function showError(msg) {
     if (!msg) {
@@ -37,9 +40,33 @@ export function initQuizBuilder({ onSaved, onCancel }) {
   }
 
   function reset() {
+    editingQuizId = null;
     titleInput.value = '';
     descInput.value = '';
     questions = [createDefaultQuestion()];
+    heading.textContent = 'Create Quiz';
+    saveLabel.textContent = 'Save Quiz';
+    showError('');
+    renderQuestions();
+  }
+
+  function loadQuiz(quiz) {
+    editingQuizId = quiz.id;
+    titleInput.value = quiz.title || '';
+    descInput.value = quiz.description || '';
+    questions = (quiz.questions || []).map((question) => ({
+      question_text: question.question_text || '',
+      question_type: question.question_type || 'MULTIPLE_CHOICE',
+      time_limit_sec: Number(question.time_limit_sec) || 20,
+      points: Number(question.points) || 1000,
+      options: (question.options || []).map((option) => ({
+        option_text: option.option_text || '',
+        is_correct: Boolean(option.is_correct),
+      })),
+    }));
+    if (questions.length === 0) questions = [createDefaultQuestion()];
+    heading.textContent = 'Edit Quiz';
+    saveLabel.textContent = 'Save Changes';
     showError('');
     renderQuestions();
   }
@@ -62,6 +89,31 @@ export function initQuizBuilder({ onSaved, onCancel }) {
 
       const controls = document.createElement('div');
       controls.className = 'flex flex-wrap items-center gap-3';
+
+      if (qIdx > 0) {
+        const moveUpBtn = document.createElement('button');
+        moveUpBtn.type = 'button';
+        moveUpBtn.className = 'px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 text-slate-300 border border-slate-700 hover:bg-slate-700 cursor-pointer';
+        moveUpBtn.textContent = 'Up';
+        moveUpBtn.setAttribute('aria-label', `Move question ${qIdx + 1} up`);
+        moveUpBtn.addEventListener('click', () => {
+          [questions[qIdx - 1], questions[qIdx]] = [questions[qIdx], questions[qIdx - 1]];
+          renderQuestions();
+        });
+        controls.appendChild(moveUpBtn);
+      }
+      if (qIdx < questions.length - 1) {
+        const moveDownBtn = document.createElement('button');
+        moveDownBtn.type = 'button';
+        moveDownBtn.className = 'px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 text-slate-300 border border-slate-700 hover:bg-slate-700 cursor-pointer';
+        moveDownBtn.textContent = 'Down';
+        moveDownBtn.setAttribute('aria-label', `Move question ${qIdx + 1} down`);
+        moveDownBtn.addEventListener('click', () => {
+          [questions[qIdx], questions[qIdx + 1]] = [questions[qIdx + 1], questions[qIdx]];
+          renderQuestions();
+        });
+        controls.appendChild(moveDownBtn);
+      }
 
       // Type select
       const typeSelect = document.createElement('select');
@@ -93,7 +145,7 @@ export function initQuizBuilder({ onSaved, onCancel }) {
       timeInput.value = q.time_limit_sec;
       timeInput.className = 'w-16 bg-slate-800 border border-slate-600 rounded-lg px-2 py-1 text-xs text-white text-center focus:outline-none focus:border-indigo-400';
       timeInput.addEventListener('input', (e) => {
-        q.time_limit_sec = parseInt(e.target.value, 10) || 20;
+        q.time_limit_sec = Number(e.target.value);
       });
       timeWrap.appendChild(timeInput);
       controls.appendChild(timeWrap);
@@ -104,13 +156,13 @@ export function initQuizBuilder({ onSaved, onCancel }) {
       ptsWrap.innerHTML = '<span>Points</span>';
       const ptsInput = document.createElement('input');
       ptsInput.type = 'number';
-      ptsInput.min = '0';
+      ptsInput.min = '1';
       ptsInput.max = '5000';
       ptsInput.step = '100';
       ptsInput.value = q.points;
       ptsInput.className = 'w-20 bg-slate-800 border border-slate-600 rounded-lg px-2 py-1 text-xs text-white text-center focus:outline-none focus:border-indigo-400';
       ptsInput.addEventListener('input', (e) => {
-        q.points = parseInt(e.target.value, 10) || 1000;
+        q.points = Number(e.target.value);
       });
       ptsWrap.appendChild(ptsInput);
       controls.appendChild(ptsWrap);
@@ -170,12 +222,15 @@ export function initQuizBuilder({ onSaved, onCancel }) {
         const correctLabel = document.createElement('label');
         correctLabel.className = 'flex items-center gap-1.5 text-xs text-slate-300 cursor-pointer shrink-0 select-none';
         const correctCb = document.createElement('input');
-        correctCb.type = 'checkbox';
+        correctCb.type = 'radio';
+        correctCb.name = `qb-correct-${qIdx}`;
         correctCb.checked = opt.is_correct;
         correctCb.disabled = q.question_type === 'POLL';
         correctCb.className = 'w-4 h-4 accent-emerald-500 rounded cursor-pointer';
         correctCb.addEventListener('change', (e) => {
-          opt.is_correct = e.target.checked;
+          q.options.forEach((option, optionIndex) => {
+            option.is_correct = optionIndex === oIdx && e.target.checked;
+          });
           renderQuestions();
         });
         correctLabel.appendChild(correctCb);
@@ -246,6 +301,17 @@ export function initQuizBuilder({ onSaved, onCancel }) {
         return;
       }
 
+      const timeLimit = Number(q.time_limit_sec);
+      const points = Number(q.points);
+      if (!Number.isInteger(timeLimit) || timeLimit <= 0) {
+        showError(`Question ${i + 1} time limit must be a positive whole number.`);
+        return;
+      }
+      if (!Number.isInteger(points) || points <= 0) {
+        showError(`Question ${i + 1} points must be a positive whole number.`);
+        return;
+      }
+
       const cleanedOpts = [];
       for (let j = 0; j < q.options.length; j++) {
         const oText = q.options[j].option_text.trim();
@@ -263,34 +329,42 @@ export function initQuizBuilder({ onSaved, onCancel }) {
         showError(`Question ${i + 1} needs at least 2 options.`);
         return;
       }
+      if (q.question_type !== 'POLL' && cleanedOpts.filter((option) => option.is_correct).length !== 1) {
+        showError(`Question ${i + 1} must have exactly one correct option.`);
+        return;
+      }
 
       cleanedQuestions.push({
         question_text: qText,
         question_type: q.question_type,
-        time_limit_sec: Math.max(5, Number(q.time_limit_sec) || 20),
-        points: q.question_type === 'POLL' ? 0 : Math.max(100, Number(q.points) || 1000),
+        time_limit_sec: timeLimit,
+        points,
         options: cleanedOpts,
       });
     }
 
     saveBtn.disabled = true;
-    saveBtn.textContent = 'Saving...';
+    saveLabel.textContent = 'Saving...';
     try {
-      const created = await api.createQuiz({
+      const payload = {
         title,
         description,
         questions: cleanedQuestions,
-      });
+      };
+      const wasEditing = Boolean(editingQuizId);
+      const saved = editingQuizId
+        ? await api.updateQuiz(editingQuizId, payload)
+        : await api.createQuiz(payload);
       reset();
-      if (typeof onSaved === 'function') onSaved(created);
+      if (typeof onSaved === 'function') onSaved(saved, wasEditing);
     } catch (err) {
       showError(err.message || 'Failed to save quiz.');
     } finally {
       saveBtn.disabled = false;
-      saveBtn.textContent = 'Save Quiz';
+      saveLabel.textContent = editingQuizId ? 'Save Changes' : 'Save Quiz';
     }
   });
 
   renderQuestions();
-  return { reset };
+  return { reset, loadQuiz };
 }

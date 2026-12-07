@@ -1,6 +1,7 @@
 # Binaries
 bin/
 dist/
+live-quiz
 *.exe
 *.exe~
 *.dll
@@ -13,6 +14,7 @@ dist/
 *.db-journal
 *.db-wal
 *.db-shm
+*.db.clean
 data/
 
 # Go test binaries and coverage
@@ -20,14 +22,15 @@ data/
 *.out
 
 # Environment variables
-.env
-.env.local
+.env*
 
 # IDE & OS files
 .DS_Store
 .idea/
 .vscode/
 *.swp
+*.swo
+*.tmp
 *~
 
 # Scratch & temp files

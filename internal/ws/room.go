@@ -14,6 +14,7 @@ import (
 
 type participantState struct {
 	ClientID      string
+	UserID        *string
 	Nickname      string
 	Score         int
 	CorrectCount  int
@@ -33,6 +34,11 @@ type qaState struct {
 	CreatedAt       time.Time
 }
 
+type answerRevealUpdate struct {
+	revealed bool
+	done     chan bool
+}
+
 // Room encapsulates an isolated live quiz session with a single-goroutine event loop.
 type Room struct {
 	sessionID    string
@@ -45,6 +51,7 @@ type Room struct {
 
 	mu                   sync.RWMutex
 	status               string
+	answersRevealed      bool
 	currentQuestionIndex int
 	remainingSec         int
 	questionStartedAt    time.Time
@@ -55,13 +62,14 @@ type Room struct {
 	qaItems              map[string]*qaState
 
 	// Event loop channels and state (clients map owned strictly by r.run)
-	clients    map[*Client]bool
-	register   chan *Client
-	unregister chan *Client
-	inbound    chan clientMessage
-	stop       chan struct{}
-	done       chan struct{}
-	stopOnce   sync.Once
+	clients       map[*Client]bool
+	register      chan *Client
+	unregister    chan *Client
+	inbound       chan clientMessage
+	revealUpdates chan answerRevealUpdate
+	stop          chan struct{}
+	done          chan struct{}
+	stopOnce      sync.Once
 }
 
 func newRoom(sessionID string, quiz *models.Quiz, instructorID, pin string, sink PersistenceSink) *Room {
@@ -87,6 +95,7 @@ func newRoom(sessionID string, quiz *models.Quiz, instructorID, pin string, sink
 		register:             make(chan *Client, 64),
 		unregister:           make(chan *Client, 64),
 		inbound:              make(chan clientMessage, 256),
+		revealUpdates:        make(chan answerRevealUpdate),
 		stop:                 make(chan struct{}),
 		done:                 make(chan struct{}),
 	}
@@ -194,10 +203,49 @@ func (r *Room) run() {
 		case msg := <-r.inbound:
 			r.handleInbound(msg, startTicker, stopTicker)
 
+		case update := <-r.revealUpdates:
+			update.done <- r.handleAnswersRevealed(update.revealed)
+
 		case <-tickCh:
 			r.handleTick(stopTicker)
 		}
 	}
+}
+
+// SetAnswersRevealed updates reveal state on the room event loop and waits for its broadcast.
+func (r *Room) SetAnswersRevealed(revealed bool) bool {
+	update := answerRevealUpdate{revealed: revealed, done: make(chan bool, 1)}
+	select {
+	case r.revealUpdates <- update:
+	case <-r.done:
+		return false
+	}
+	select {
+	case ok := <-update.done:
+		return ok
+	case <-r.done:
+		return false
+	}
+}
+
+func (r *Room) handleAnswersRevealed(revealed bool) bool {
+	r.mu.Lock()
+	if r.status != StatusCompleted {
+		r.mu.Unlock()
+		return false
+	}
+	r.answersRevealed = revealed
+	r.mu.Unlock()
+
+	data, err := marshalEnvelope(MsgAnswersRevealed, AnswersRevealedPayload{
+		SessionID:       r.sessionID,
+		AnswersRevealed: revealed,
+	})
+	if err != nil {
+		return false
+	}
+	r.broadcast(data)
+	return true
 }
 
 func (r *Room) handleRegister(c *Client) {
@@ -205,20 +253,37 @@ func (r *Room) handleRegister(c *Client) {
 
 	var participantBroadcast []byte
 	var roomStateBytes []byte
+	var participantModel *models.Participant
 
 	r.mu.Lock()
 	if c.role == RoleStudent {
+		var pState *participantState
 		if existing, ok := r.participants[c.clientID]; ok {
 			if c.nickname != "" {
 				existing.Nickname = c.nickname
 			}
+			if existing.UserID == nil && c.userID != nil {
+				existing.UserID = c.userID
+			}
 			existing.Connected = true
+			pState = existing
 		} else {
-			r.participants[c.clientID] = &participantState{
+			pState = &participantState{
 				ClientID:  c.clientID,
+				UserID:    c.userID,
 				Nickname:  c.nickname,
 				Connected: true,
 			}
+			r.participants[c.clientID] = pState
+		}
+		participantModel = &models.Participant{
+			ID:        uuid.NewString(),
+			SessionID: r.sessionID,
+			ClientID:  pState.ClientID,
+			UserID:    pState.UserID,
+			Nickname:  pState.Nickname,
+			Score:     pState.Score,
+			JoinedAt:  time.Now().UTC(),
 		}
 		partUpdate := r.buildParticipantUpdateLocked()
 		participantBroadcast, _ = marshalEnvelope(MsgParticipantUpdate, partUpdate)
@@ -227,6 +292,9 @@ func (r *Room) handleRegister(c *Client) {
 	roomStateBytes, _ = marshalEnvelope(MsgRoomState, statePayload)
 	r.mu.Unlock()
 
+	if participantModel != nil {
+		r.sink.OnParticipantJoin(*participantModel)
+	}
 	if roomStateBytes != nil {
 		r.sendToClient(c, roomStateBytes)
 	}
@@ -323,11 +391,11 @@ func (r *Room) handleInbound(msg clientMessage, startTicker func(), stopTicker f
 		}
 		r.handleStartQuestion(c, payload, startTicker)
 
-	case MsgRevealQuestion:
+	case MsgCloseQuestion, MsgRevealQuestion:
 		if !r.requireHost(c) {
 			return
 		}
-		r.handleRevealQuestion(c, stopTicker)
+		r.handleCloseQuestion(c, stopTicker)
 
 	case MsgNextQuestion:
 		if !r.requireHost(c) {
@@ -359,6 +427,14 @@ func (r *Room) handleInbound(msg clientMessage, startTicker func(), stopTicker f
 			return
 		}
 		r.handleSubmitAnswer(c, payload)
+
+	case MsgLeaveSession:
+		if c.role != RoleStudent {
+			r.sendError(c, "STUDENT_ONLY", "only student participants can leave a session")
+			return
+		}
+		r.handleUnregister(c)
+		_ = c.conn.Close()
 
 	case MsgQASubmit:
 		var payload QASubmitPayload
@@ -461,20 +537,20 @@ func (r *Room) handleNextQuestion(c *Client, startTicker func(), stopTicker func
 	}
 }
 
-func (r *Room) handleRevealQuestion(c *Client, stopTicker func()) {
+func (r *Room) handleCloseQuestion(c *Client, stopTicker func()) {
 	r.mu.Lock()
 	if r.status != StatusQuestionActive {
 		r.mu.Unlock()
-		r.sendError(c, "INVALID_STATE", "no active question to reveal")
+		r.sendError(c, "INVALID_STATE", "no active question to close")
 		return
 	}
 
-	resultPayload := r.revealQuestionLocked()
+	closedPayload := r.closeQuestionLocked()
 	r.mu.Unlock()
 
 	stopTicker()
 
-	if data, err := marshalEnvelope(MsgQuestionResult, resultPayload); err == nil {
+	if data, err := marshalEnvelope(MsgQuestionClosed, closedPayload); err == nil {
 		r.broadcast(data)
 	}
 }
@@ -516,11 +592,11 @@ func (r *Room) handleTick(stopTicker func()) {
 		TotalSec:     q.TimeLimitSec,
 	}
 
-	var resultPayload *QuestionResultPayload
-	shouldReveal := r.remainingSec <= 0
-	if shouldReveal {
-		res := r.revealQuestionLocked()
-		resultPayload = &res
+	var closedPayload *QuestionClosedPayload
+	shouldClose := r.remainingSec <= 0
+	if shouldClose {
+		closed := r.closeQuestionLocked()
+		closedPayload = &closed
 	}
 	r.mu.Unlock()
 
@@ -528,11 +604,11 @@ func (r *Room) handleTick(stopTicker func()) {
 		r.broadcast(tickBytes)
 	}
 
-	if shouldReveal {
+	if shouldClose {
 		stopTicker()
-		if resultPayload != nil {
-			if resBytes, err := marshalEnvelope(MsgQuestionResult, resultPayload); err == nil {
-				r.broadcast(resBytes)
+		if closedPayload != nil {
+			if data, err := marshalEnvelope(MsgQuestionClosed, closedPayload); err == nil {
+				r.broadcast(data)
 			}
 		}
 	}
@@ -797,27 +873,17 @@ func (r *Room) activateQuestionLocked(index int) QuestionStartedPayload {
 	}
 }
 
-func (r *Room) revealQuestionLocked() QuestionResultPayload {
-	r.status = StatusQuestionReveal
+func (r *Room) closeQuestionLocked() QuestionClosedPayload {
+	r.status = StatusQuestionClosed
 	r.remainingSec = 0
 
 	q := r.quiz.Questions[r.currentQuestionIndex]
-	correctID := ""
-	for _, opt := range q.Options {
-		if opt.IsCorrect {
-			correctID = opt.ID
-			break
-		}
-	}
-
 	totalResp := len(r.responses[q.ID])
-	return QuestionResultPayload{
-		QuestionID:      q.ID,
-		QuestionIndex:   r.currentQuestionIndex,
-		CorrectOptionID: correctID,
-		Tallies:         copyIntMap(r.tallies),
-		TotalResponses:  totalResp,
-		Leaderboard:     r.buildLeaderboardLocked(),
+	return QuestionClosedPayload{
+		QuestionID:     q.ID,
+		QuestionIndex:  r.currentQuestionIndex,
+		Tallies:        copyIntMap(r.tallies),
+		TotalResponses: totalResp,
 	}
 }
 
@@ -838,10 +904,11 @@ func (r *Room) completeSessionLocked() (SessionEndPayload, SessionEndSummary) {
 	copy(responsesCopy, r.allResponses)
 
 	endPayload := SessionEndPayload{
-		SessionID:   r.sessionID,
-		PIN:         r.pin,
-		Leaderboard: leaderboard,
-		QAItems:     qaList,
+		SessionID:       r.sessionID,
+		PIN:             r.pin,
+		AnswersRevealed: r.answersRevealed,
+		Leaderboard:     leaderboard,
+		QAItems:         qaList,
 	}
 
 	summary := SessionEndSummary{
@@ -866,6 +933,7 @@ func (r *Room) buildRoomStateLocked(c *Client) RoomStatePayload {
 		QuizTitle:            r.quiz.Title,
 		PIN:                  r.pin,
 		Status:               r.status,
+		AnswersRevealed:      r.answersRevealed,
 		Role:                 c.role,
 		ClientID:             c.clientID,
 		CurrentQuestionIndex: r.currentQuestionIndex,
@@ -876,7 +944,7 @@ func (r *Room) buildRoomStateLocked(c *Client) RoomStatePayload {
 	}
 
 	if c.role == RoleStudent {
-		if p, ok := r.participants[c.clientID]; ok {
+		if p, ok := r.participants[c.clientID]; ok && r.status == StatusCompleted {
 			payload.MyScore = p.Score
 		}
 	}
@@ -890,24 +958,29 @@ func (r *Room) buildRoomStateLocked(c *Client) RoomStatePayload {
 		pubQ := toPublicQuestion(q)
 		payload.CurrentQuestion = &pubQ
 
-		if r.status == StatusQuestionActive || r.status == StatusQuestionReveal || r.status == StatusCompleted {
+		if r.status == StatusQuestionActive || r.status == StatusQuestionClosed || r.status == StatusCompleted {
 			payload.Tallies = copyIntMap(r.tallies)
 		}
 
-		if r.status == StatusQuestionReveal || r.status == StatusCompleted {
+		if r.status == StatusCompleted {
+			payload.Leaderboard = r.buildLeaderboardLocked()
+		}
+		if r.status == StatusCompleted && r.answersRevealed {
 			for _, opt := range q.Options {
 				if opt.IsCorrect {
 					payload.CorrectOptionID = opt.ID
 					break
 				}
 			}
-			payload.Leaderboard = r.buildLeaderboardLocked()
 		}
 
 		if c.role == RoleStudent {
 			if qResps, ok := r.responses[q.ID]; ok {
 				if resp, answered := qResps[c.clientID]; answered {
 					payload.HasAnswered = true
+					if r.status == StatusCompleted {
+						payload.MyLastPoints = resp.ScoreAwarded
+					}
 					if resp.SelectedOptionID != nil {
 						payload.SelectedOptionID = *resp.SelectedOptionID
 					}
@@ -934,10 +1007,14 @@ func (r *Room) connectedParticipantCountLocked() int {
 func (r *Room) buildParticipantListLocked() []ParticipantInfo {
 	list := make([]ParticipantInfo, 0, len(r.participants))
 	for _, p := range r.participants {
+		score := p.Score
+		if r.status != StatusCompleted {
+			score = 0
+		}
 		list = append(list, ParticipantInfo{
 			ClientID:  p.ClientID,
 			Nickname:  p.Nickname,
-			Score:     p.Score,
+			Score:     score,
 			Connected: p.Connected,
 		})
 	}
