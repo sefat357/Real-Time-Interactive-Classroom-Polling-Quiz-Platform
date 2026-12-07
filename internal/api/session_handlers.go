@@ -120,3 +120,26 @@ func (h *SessionHandler) GetSessionStatus(w http.ResponseWriter, r *http.Request
 
 	JSON(w, http.StatusOK, room.StatusSummary())
 }
+
+// ListSessions returns all past and active sessions belonging to the authenticated instructor.
+func (h *SessionHandler) ListSessions(w http.ResponseWriter, r *http.Request) {
+	claims, ok := auth.UserFromContext(r.Context())
+	if !ok {
+		Error(w, http.StatusUnauthorized, "unauthorized")
+		return
+	}
+
+	items, err := h.sessionRepo.ListSessionsByInstructor(r.Context(), claims.UserID)
+	if err != nil {
+		Error(w, http.StatusInternalServerError, "failed to retrieve sessions")
+		return
+	}
+
+	for i := range items {
+		if room, exists := h.hub.GetRoom(items[i].PIN); exists && room.SessionID() == items[i].ID {
+			items[i].Status = room.StatusSummary().Status
+		}
+	}
+
+	JSON(w, http.StatusOK, items)
+}

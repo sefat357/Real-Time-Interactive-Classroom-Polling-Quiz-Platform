@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Join Live Quiz Session</title>
+  <link rel="stylesheet" href="/css/app.css" />
+</head>
+<body class="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-4 antialiased">
+  <main class="w-full max-w-md bg-slate-900 border border-slate-800 rounded-3xl p-7 shadow-2xl space-y-5 text-center">
+    <div class="mx-auto w-12 h-12 rounded-2xl bg-indigo-600 flex items-center justify-center font-black text-xl text-white">Q</div>
+    <h1 class="text-2xl font-extrabold text-white">Student Join Portal</h1>
+    <div class="bg-slate-800/80 border border-slate-700 rounded-2xl p-4 space-y-1">
+      <div class="text-xs font-semibold uppercase tracking-wider text-slate-400">Session PIN</div>
+      <div id="join-pin-display" class="text-4xl font-mono font-black tracking-widest text-indigo-300">------</div>
+    </div>
+    <div id="join-status-box" class="text-sm text-slate-300">Checking live session status...</div>
+    <p class="text-xs text-slate-500">Full interactive mobile student experience is scheduled for Day 4.</p>
+  </main>
+
+  <script>
+    (async function () {
+      const params = new URLSearchParams(window.location.search);
+      const pin = (params.get('pin') || '').trim();
+      const pinEl = document.getElementById('join-pin-display');
+      const statusEl = document.getElementById('join-status-box');
+
+      if (!pin) {
+        pinEl.textContent = 'NONE';
+        statusEl.textContent = 'No ?pin= query parameter found. Scan the host QR code or enter a 6-digit PIN.';
+        statusEl.className = 'text-sm text-amber-300';
+        return;
+      }
+
+      pinEl.textContent = pin;
+      try {
+        const res = await fetch('/api/sessions/' + encodeURIComponent(pin));
+        const data = await res.json();
+        if (!res.ok) {
+          statusEl.textContent = data.error || 'Session not found or expired.';
+          statusEl.className = 'text-sm text-rose-300';
+          return;
+        }
+        statusEl.innerHTML = 'Room Ready: <strong class="text-white">' +
+          String(data.quiz_title || 'Quiz').replace(/</g, '&lt;') +
+          '</strong> (' + String(data.status) + ' • ' + Number(data.participant_count || 0) + ' joined)';
+        statusEl.className = 'text-sm text-emerald-300';
+      } catch (e) {
+        statusEl.textContent = 'Unable to reach session server.';
+        statusEl.className = 'text-sm text-rose-300';
+      }
+    })();
+  </script>
+</body>
+</html>

@@ -117,6 +117,18 @@ type CreateSessionResponse struct {
 	JoinURL   string `json:"join_url"`
 }
 
+// SessionListItem represents a historical or active session summary for the instructor dashboard.
+type SessionListItem struct {
+	ID           string     `json:"id"`
+	QuizID       string     `json:"quiz_id"`
+	QuizTitle    string     `json:"quiz_title"`
+	InstructorID string     `json:"instructor_id"`
+	PIN          string     `json:"pin"`
+	Status       string     `json:"status"`
+	StartedAt    time.Time  `json:"started_at"`
+	EndedAt      *time.Time `json:"ended_at,omitempty"`
+}
+
 // Response represents a student's answer submission for a question.
 type Response struct {
 	ID               string    `json:"id"`

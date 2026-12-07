@@ -547,3 +547,145 @@ func TestSessionLaunchAndStatus(t *testing.T) {
 		t.Fatalf("expected 404 for unknown PIN, got %d", notFoundRec.Code)
 	}
 }
+
+func TestListSessionsAndInstructorIsolation(t *testing.T) {
+	router, database := setupTestApp(t)
+	defer database.Close()
+
+	registerInstructor := func(name, email, password string) string {
+		payload := models.RegisterRequest{Name: name, Email: email, Password: password}
+		b, _ := json.Marshal(payload)
+		r := httptest.NewRequest(http.MethodPost, "/api/auth/register", bytes.NewReader(b))
+		r.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, r)
+		var res models.AuthResponse
+		_ = json.NewDecoder(w.Body).Decode(&res)
+		return res.Token
+	}
+
+	createQuiz := func(token, title string) string {
+		payload := models.CreateQuizRequest{
+			Title: title,
+			Questions: []models.CreateQuestionRequest{
+				{
+					QuestionText: "Sample Q?",
+					TimeLimitSec: 20,
+					Options: []models.CreateOptionRequest{
+						{OptionText: "Yes", IsCorrect: true},
+						{OptionText: "No", IsCorrect: false},
+					},
+				},
+			},
+		}
+		b, _ := json.Marshal(payload)
+		r := httptest.NewRequest(http.MethodPost, "/api/quizzes", bytes.NewReader(b))
+		r.Header.Set("Authorization", "Bearer "+token)
+		r.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, r)
+		var q models.Quiz
+		_ = json.NewDecoder(w.Body).Decode(&q)
+		return q.ID
+	}
+
+	launchSession := func(token, quizID string) models.CreateSessionResponse {
+		r := httptest.NewRequest(http.MethodPost, "/api/sessions", bytes.NewReader([]byte(`{"quiz_id":"`+quizID+`"}`)))
+		r.Header.Set("Authorization", "Bearer "+token)
+		r.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, r)
+		if w.Code != http.StatusCreated {
+			t.Fatalf("expected 201 launching session, got %d: %s", w.Code, w.Body.String())
+		}
+		var res models.CreateSessionResponse
+		_ = json.NewDecoder(w.Body).Decode(&res)
+		return res
+	}
+
+	tokenA := registerInstructor("Prof. A", "list_a@sust.edu", "password123")
+	tokenB := registerInstructor("Prof. B", "list_b@sust.edu", "password123")
+
+	// 1. Unauthenticated GET /api/sessions rejected
+	unauthReq := httptest.NewRequest(http.MethodGet, "/api/sessions", nil)
+	unauthRec := httptest.NewRecorder()
+	router.ServeHTTP(unauthRec, unauthReq)
+	if unauthRec.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 for unauthenticated GET /api/sessions, got %d", unauthRec.Code)
+	}
+
+	// 2. Launch 2 sessions for A and 1 for B
+	quizA1 := createQuiz(tokenA, "Quiz Alpha")
+	quizA2 := createQuiz(tokenA, "Quiz Beta")
+	quizB1 := createQuiz(tokenB, "Quiz Gamma")
+
+	sessA1 := launchSession(tokenA, quizA1)
+	time.Sleep(15 * time.Millisecond)
+	sessA2 := launchSession(tokenA, quizA2)
+	sessB1 := launchSession(tokenB, quizB1)
+
+	// 3. Instructor A sees only their 2 sessions, newest first
+	listReqA := httptest.NewRequest(http.MethodGet, "/api/sessions", nil)
+	listReqA.Header.Set("Authorization", "Bearer "+tokenA)
+	listRecA := httptest.NewRecorder()
+	router.ServeHTTP(listRecA, listReqA)
+	if listRecA.Code != http.StatusOK {
+		t.Fatalf("expected 200 on GET /api/sessions, got %d", listRecA.Code)
+	}
+
+	var itemsA []models.SessionListItem
+	if err := json.NewDecoder(listRecA.Body).Decode(&itemsA); err != nil {
+		t.Fatalf("decode sessions A: %v", err)
+	}
+	if len(itemsA) != 2 {
+		t.Fatalf("expected 2 sessions for instructor A, got %d", len(itemsA))
+	}
+	if itemsA[0].ID != sessA2.SessionID || itemsA[0].QuizTitle != "Quiz Beta" {
+		t.Fatalf("expected newest session first (%s / Quiz Beta), got %+v", sessA2.SessionID, itemsA[0])
+	}
+	if itemsA[1].ID != sessA1.SessionID || itemsA[1].QuizTitle != "Quiz Alpha" {
+		t.Fatalf("expected older session second (%s / Quiz Alpha), got %+v", sessA1.SessionID, itemsA[1])
+	}
+
+	// 4. Instructor B sees only their 1 session
+	listReqB := httptest.NewRequest(http.MethodGet, "/api/sessions", nil)
+	listReqB.Header.Set("Authorization", "Bearer "+tokenB)
+	listRecB := httptest.NewRecorder()
+	router.ServeHTTP(listRecB, listReqB)
+	var itemsB []models.SessionListItem
+	_ = json.NewDecoder(listRecB.Body).Decode(&itemsB)
+	if len(itemsB) != 1 || itemsB[0].ID != sessB1.SessionID || itemsB[0].QuizTitle != "Quiz Gamma" {
+		t.Fatalf("expected only instructor B's session (%s), got %+v", sessB1.SessionID, itemsB)
+	}
+}
+
+func TestStaticFrontendAssets(t *testing.T) {
+	router, database := setupTestApp(t)
+	defer database.Close()
+
+	routes := []string{
+		"/",
+		"/join?pin=123456",
+		"/css/app.css",
+		"/js/api.js",
+		"/js/dashboard.js",
+		"/js/quiz-builder.js",
+		"/js/host.js",
+		"/vendor/chart.umd.min.js",
+		"/vendor/qrcode.min.js",
+	}
+
+	for _, path := range routes {
+		t.Run(path, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, path, nil)
+			rec := httptest.NewRecorder()
+			router.ServeHTTP(rec, req)
+			if rec.Code != http.StatusOK {
+				t.Fatalf("expected 200 OK for %s, got %d", path, rec.Code)
+			}
+			if rec.Body.Len() == 0 {
+				t.Fatalf("expected non-empty body for %s", path)
+			}
+		})
+	}
+}

@@ -84,3 +84,46 @@ func (r *SessionRepo) UpdateSessionStatus(ctx context.Context, id, status string
 	}
 	return nil
 }
+
+// ListSessionsByInstructor returns all sessions owned by an instructor joined with quiz title, newest first.
+func (r *SessionRepo) ListSessionsByInstructor(ctx context.Context, instructorID string) ([]models.SessionListItem, error) {
+	query := `
+		SELECT s.id, s.quiz_id, q.title, s.instructor_id, s.pin, s.status, s.started_at, s.ended_at
+		FROM sessions s
+		JOIN quizzes q ON s.quiz_id = q.id
+		WHERE s.instructor_id = ?
+		ORDER BY s.started_at DESC
+	`
+	rows, err := r.db.QueryContext(ctx, query, instructorID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to list sessions: %w", err)
+	}
+	defer rows.Close()
+
+	items := make([]models.SessionListItem, 0)
+	for rows.Next() {
+		var item models.SessionListItem
+		var endedAt sql.NullTime
+		if err := rows.Scan(
+			&item.ID,
+			&item.QuizID,
+			&item.QuizTitle,
+			&item.InstructorID,
+			&item.PIN,
+			&item.Status,
+			&item.StartedAt,
+			&endedAt,
+		); err != nil {
+			return nil, fmt.Errorf("failed to scan session item: %w", err)
+		}
+		if endedAt.Valid {
+			t := endedAt.Time
+			item.EndedAt = &t
+		}
+		items = append(items, item)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("error iterating session rows: %w", err)
+	}
+	return items, nil
+}
