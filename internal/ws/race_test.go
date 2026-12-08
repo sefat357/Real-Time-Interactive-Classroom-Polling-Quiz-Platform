@@ -151,7 +151,7 @@ func (c *testWSClient) close() {
 	<-c.done
 }
 
-func setupWSTestServer(t *testing.T, quiz *models.Quiz) (*httptest.Server, *ws.Hub, *ws.Room, *auth.TokenService, *recordingSink, string) {
+func setupWSTestServer(t testing.TB, quiz *models.Quiz) (*httptest.Server, *ws.Hub, *ws.Room, *auth.TokenService, *recordingSink, string) {
 	t.Helper()
 	sink := &recordingSink{}
 	hub := ws.NewHub(sink)

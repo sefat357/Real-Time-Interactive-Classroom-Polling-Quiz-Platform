@@ -51,7 +51,7 @@ func newTestQuiz() *models.Quiz {
 	}
 }
 
-func setupWSTestServer(t testing.TB, quiz *models.Quiz) (*httptest.Server, *ws.Hub, *ws.Room, string) {
+func setupReconnectWSTestServer(t testing.TB, quiz *models.Quiz) (*httptest.Server, *ws.Hub, *ws.Room, string) {
 	t.Helper()
 
 	tokenSvc := auth.NewTokenService("ws-reconnect-test-secret-key")
@@ -119,7 +119,7 @@ func writeEnvelope(t *testing.T, conn *websocket.Conn, msgType string, payload a
 
 func TestStudentMidQuestionReconnectAndDoubleSubmitPrevention(t *testing.T) {
 	quiz := newTestQuiz()
-	srv, _, room, hostToken := setupWSTestServer(t, quiz)
+	srv, _, room, hostToken := setupReconnectWSTestServer(t, quiz)
 	wsBase := "ws" + strings.TrimPrefix(srv.URL, "http")
 
 	hostConn, _, err := websocket.DefaultDialer.Dial(wsBase+"/ws/sessions/"+room.PIN()+"?role=host&token="+hostToken, nil)
@@ -237,7 +237,7 @@ func TestStudentMidQuestionReconnectAndDoubleSubmitPrevention(t *testing.T) {
 
 func TestStudentReconnectCompletedRespectsAnswersRevealed(t *testing.T) {
 	quiz := newTestQuiz()
-	srv, _, room, hostToken := setupWSTestServer(t, quiz)
+	srv, _, room, hostToken := setupReconnectWSTestServer(t, quiz)
 	wsBase := "ws" + strings.TrimPrefix(srv.URL, "http")
 
 	hostConn, _, err := websocket.DefaultDialer.Dial(wsBase+"/ws/sessions/"+room.PIN()+"?role=host&token="+hostToken, nil)
@@ -312,7 +312,7 @@ func TestStudentReconnectCompletedRespectsAnswersRevealed(t *testing.T) {
 
 func TestDuplicateNicknameRejectionAndSameTokenReclaim(t *testing.T) {
 	quiz := newTestQuiz()
-	srv, _, room, hostToken := setupWSTestServer(t, quiz)
+	srv, _, room, hostToken := setupReconnectWSTestServer(t, quiz)
 	wsBase := "ws" + strings.TrimPrefix(srv.URL, "http")
 
 	hostConn, _, err := websocket.DefaultDialer.Dial(wsBase+"/ws/sessions/"+room.PIN()+"?role=host&token="+hostToken, nil)

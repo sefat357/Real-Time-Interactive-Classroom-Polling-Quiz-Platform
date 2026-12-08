@@ -80,7 +80,7 @@ func TestConcurrency100StudentsBurst(t *testing.T) {
 		},
 	}
 
-	srv, _, room, hostToken := setupWSTestServer(t, quiz)
+	srv, _, room, _, _, hostToken := setupWSTestServer(t, quiz)
 	wsBase := "ws" + strings.TrimPrefix(srv.URL, "http")
 
 	hostConn, _, err := websocket.DefaultDialer.Dial(wsBase+"/ws/sessions/"+room.PIN()+"?role=host&token="+hostToken, nil)
@@ -190,6 +190,11 @@ func TestConcurrency100StudentsBurst(t *testing.T) {
 						results[idx].joinLatency = time.Since(dialStart)
 						connectedCount.Add(1)
 						joinedWG.Done()
+					}
+
+				case ws.MsgParticipantUpdate:
+					var update ws.ParticipantUpdatePayload
+					if json.Unmarshal(env.Payload, &update) == nil && update.ParticipantCount == totalStudents {
 						signalReady()
 					}
 
@@ -334,7 +339,7 @@ func Benchmark100StudentsBurst(b *testing.B) {
 	for i := 0; i < b.N; i++ {
 		b.StopTimer()
 		quiz := newTestQuiz()
-		srv, hub, room, hostToken := setupWSTestServer(b, quiz)
+		srv, hub, room, _, _, hostToken := setupWSTestServer(b, quiz)
 		wsBase := "ws" + strings.TrimPrefix(srv.URL, "http")
 
 		hostConn, _, err := websocket.DefaultDialer.Dial(wsBase+"/ws/sessions/"+room.PIN()+"?role=host&token="+hostToken, nil)
