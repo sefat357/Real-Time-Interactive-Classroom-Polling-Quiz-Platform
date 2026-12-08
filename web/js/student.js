@@ -4,17 +4,46 @@ import { downloadReviewReport, printReviewReport } from './review-export.js';
 const CLIENT_ID_KEY = 'classroom_student_client_id';
 const SESSION_KEY = 'classroom_student_session';
 
+function createClientID() {
+  if (window.crypto && typeof window.crypto.randomUUID === 'function') {
+    return window.crypto.randomUUID();
+  }
+  return 'stu-' + Math.random().toString(36).slice(2, 11) + '-' + Date.now().toString(36);
+}
+
 function getOrCreateClientID() {
   let id = sessionStorage.getItem(CLIENT_ID_KEY);
   if (!id) {
-    if (window.crypto && typeof window.crypto.randomUUID === 'function') {
-      id = window.crypto.randomUUID();
-    } else {
-      id = 'stu-' + Math.random().toString(36).slice(2, 11) + '-' + Date.now().toString(36);
-    }
+    id = createClientID();
     sessionStorage.setItem(CLIENT_ID_KEY, id);
   }
   return id;
+}
+
+function readSavedSession() {
+  try {
+    const raw = sessionStorage.getItem(SESSION_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return null;
+    return parsed;
+  } catch (_) {
+    sessionStorage.removeItem(SESSION_KEY);
+    return null;
+  }
+}
+
+function saveReconnectSession(pin, nickname, participantId) {
+  sessionStorage.setItem(CLIENT_ID_KEY, participantId);
+  sessionStorage.setItem(
+    SESSION_KEY,
+    JSON.stringify({
+      pin,
+      participantId,
+      reconnectToken: participantId,
+      nickname,
+    })
+  );
 }
 
 function escapeHTML(str) {
@@ -98,6 +127,10 @@ document.addEventListener('DOMContentLoaded', async () => {
   let currentNickname = '';
   let activeTab = 'quiz';
   let intentionalLeave = false;
+  let duplicateRejected = false;
+  let reconnectTimer = null;
+  let reconnectAttempts = 0;
+  let isReconnecting = false;
   let autoSubmitAttempted = false;
   let timerDeadline = null;
   let reviewFetchInFlight = false;
@@ -150,8 +183,8 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   function setConnStatus(connected) {
     el.connDot.className = connected
-      ? 'w-2.5 h-2.5 rounded-full bg-emerald-400 shrink-0'
-      : 'w-2.5 h-2.5 rounded-full bg-amber-400 shrink-0';
+      ? 'w-2.5 h-2.5 rounded-full ui-dot-live shrink-0'
+      : 'w-2.5 h-2.5 rounded-full ui-dot-warn shrink-0';
   }
 
   function switchTab(tab) {
@@ -159,13 +192,13 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (tab === 'quiz') {
       el.quizPanel.classList.remove('hidden');
       el.qaPanel.classList.add('hidden');
-      el.tabQuizBtn.className = 'py-2 rounded-lg text-xs font-bold bg-indigo-600 text-white shadow cursor-pointer';
-      el.tabQABtn.className = 'py-2 rounded-lg text-xs font-bold text-slate-300 hover:text-white cursor-pointer';
+      el.tabQuizBtn.className = 'py-2 text-xs ui-tab-active cursor-pointer';
+      el.tabQABtn.className = 'py-2 text-xs ui-tab-idle cursor-pointer';
     } else {
       el.quizPanel.classList.add('hidden');
       el.qaPanel.classList.remove('hidden');
-      el.tabQABtn.className = 'py-2 rounded-lg text-xs font-bold bg-indigo-600 text-white shadow cursor-pointer';
-      el.tabQuizBtn.className = 'py-2 rounded-lg text-xs font-bold text-slate-300 hover:text-white cursor-pointer';
+      el.tabQABtn.className = 'py-2 text-xs ui-tab-active cursor-pointer';
+      el.tabQuizBtn.className = 'py-2 text-xs ui-tab-idle cursor-pointer';
     }
   }
 
@@ -194,13 +227,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     el.timerText.textContent = `${rem}s`;
     el.timerBar.style.width = `${pct}%`;
 
-    el.timerBar.classList.remove('bg-emerald-400', 'bg-amber-400', 'bg-rose-500');
+    el.timerBar.classList.remove('ui-timer-fill', 'ui-timer-fill-danger');
     if (rem <= 5 && state.status === 'QUESTION_ACTIVE') {
-      el.timerBar.classList.add('bg-rose-500');
-    } else if (pct <= 40 && state.status === 'QUESTION_ACTIVE') {
-      el.timerBar.classList.add('bg-amber-400');
+      el.timerBar.classList.add('ui-timer-fill-danger');
     } else {
-      el.timerBar.classList.add('bg-emerald-400');
+      el.timerBar.classList.add('ui-timer-fill');
     }
   }
 
@@ -217,44 +248,44 @@ document.addEventListener('DOMContentLoaded', async () => {
       const isSelected = opt.id === state.selectedOptionID && (!isReveal || state.hasSubmitted || state.hasAnswered);
       const isCorrect = Boolean(state.correctOptionID) && opt.id === state.correctOptionID;
 
-      let cardStyle = 'bg-slate-900 border-slate-700 hover:border-indigo-400 text-white';
-      let badgeStyle = 'bg-slate-800 text-slate-200 border-slate-600';
-      let statusIcon = '';
+      let cardStyle = 'ui-option-card';
+      let badgeStyle = 'ui-option-key';
+      let statusLabel = '';
 
       if (isReveal) {
         if (isCorrect) {
-          cardStyle = 'bg-emerald-500/20 border-emerald-400 text-emerald-100';
-          badgeStyle = 'bg-emerald-500 text-slate-950 border-emerald-400';
-          statusIcon = '✓';
+          cardStyle = 'ui-option-card-correct';
+          badgeStyle = 'ui-option-key-correct';
+          statusLabel = 'Correct';
         } else if (isSelected && state.correctOptionID) {
-          cardStyle = 'bg-rose-500/20 border-rose-400 text-rose-100';
-          badgeStyle = 'bg-rose-500 text-white border-rose-400';
-          statusIcon = '✗';
+          cardStyle = 'ui-option-card-wrong';
+          badgeStyle = 'ui-option-key-wrong';
+          statusLabel = 'Wrong';
         } else if (isSelected) {
-          cardStyle = 'bg-indigo-500/20 border-indigo-400 text-indigo-100';
-          badgeStyle = 'bg-indigo-500 text-white border-indigo-400';
-          statusIcon = '✓';
+          cardStyle = 'ui-option-card-selected';
+          badgeStyle = 'ui-option-key-selected';
+          statusLabel = 'Locked';
         } else {
-          cardStyle = 'bg-slate-900/50 border-slate-800 text-slate-400 opacity-60';
+          cardStyle = 'ui-option-card-muted';
         }
       } else if (isSelected) {
-        cardStyle = 'bg-indigo-600/30 border-indigo-400 text-white ring-2 ring-indigo-400/50';
-        badgeStyle = 'bg-indigo-500 text-white border-indigo-400';
-        statusIcon = '✓';
+        cardStyle = 'ui-option-card-selected';
+        badgeStyle = 'ui-option-key-selected';
+        statusLabel = 'Selected';
       } else if (isLocked) {
-        cardStyle = 'bg-slate-900/60 border-slate-800 text-slate-400 opacity-70';
+        cardStyle = 'ui-option-card-muted';
       }
 
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.disabled = isLocked;
-      btn.className = `w-full min-h-[3.75rem] flex items-center justify-between gap-3 p-4 rounded-2xl border-2 text-left transition ${cardStyle} ${isLocked ? 'cursor-default' : 'cursor-pointer active:scale-[0.99]'}`;
+      btn.className = `w-full min-h-[3.75rem] flex items-center justify-between gap-3 p-3.5 text-left ${cardStyle} ${isLocked ? 'cursor-default' : 'cursor-pointer active:scale-[0.99]'}`;
 
       const left = document.createElement('div');
       left.className = 'flex items-center gap-3 min-w-0';
 
       const letterEl = document.createElement('span');
-      letterEl.className = `w-9 h-9 rounded-xl border flex items-center justify-center font-black text-sm shrink-0 ${badgeStyle}`;
+      letterEl.className = `w-8 h-8 flex items-center justify-center font-black text-sm tabular-nums shrink-0 ${badgeStyle}`;
       letterEl.textContent = letter;
       left.appendChild(letterEl);
 
@@ -265,10 +296,10 @@ document.addEventListener('DOMContentLoaded', async () => {
 
       btn.appendChild(left);
 
-      if (statusIcon) {
+      if (statusLabel) {
         const iconEl = document.createElement('span');
-        iconEl.className = 'text-sm font-extrabold shrink-0';
-        iconEl.textContent = statusIcon;
+        iconEl.className = 'text-xs font-bold uppercase tracking-wider shrink-0 ui-text-secondary';
+        iconEl.textContent = statusLabel;
         btn.appendChild(iconEl);
       }
 
@@ -287,14 +318,14 @@ document.addEventListener('DOMContentLoaded', async () => {
     el.answerSubmitBtn.classList.toggle('hidden', state.status !== 'QUESTION_ACTIVE');
     el.answerSubmitBtn.disabled = state.selectedOptionIndex === null || state.hasSubmitted || state.hasAnswered;
     if (state.hasSubmitted || state.hasAnswered) {
-      el.answerSubmitBtn.textContent = 'Answer Submitted ✓';
-      el.answerSubmitBtn.className = 'w-full min-h-12 px-4 py-3 rounded-2xl text-base font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 cursor-default';
+      el.answerSubmitBtn.textContent = 'Answer Submitted';
+      el.answerSubmitBtn.className = 'w-full min-h-12 px-4 py-3 text-base font-bold ui-btn-success-soft cursor-default';
     } else if (state.selectedOptionIndex !== null) {
       el.answerSubmitBtn.textContent = 'Submit Answer';
-      el.answerSubmitBtn.className = 'w-full min-h-12 px-4 py-3 rounded-2xl text-base font-bold bg-indigo-600 hover:bg-indigo-500 text-white shadow transition cursor-pointer disabled:bg-slate-800 disabled:text-slate-500 disabled:border-slate-700 disabled:shadow-none disabled:cursor-not-allowed';
+      el.answerSubmitBtn.className = 'w-full min-h-12 px-4 py-3 text-base ui-btn-primary cursor-pointer';
     } else {
       el.answerSubmitBtn.textContent = 'Select an answer';
-      el.answerSubmitBtn.className = 'w-full min-h-12 px-4 py-3 rounded-2xl text-base font-bold bg-slate-800 text-slate-500 border border-slate-700 cursor-not-allowed transition';
+      el.answerSubmitBtn.className = 'w-full min-h-12 px-4 py-3 text-base ui-btn-primary';
     }
   }
 
@@ -312,7 +343,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   function renderLeaderboard(targetEl, entries, limit = 5) {
     if (!entries || entries.length === 0) {
-      targetEl.innerHTML = '<div class="text-sm text-slate-400 text-center py-2">No scores recorded.</div>';
+      targetEl.innerHTML = '<div class="text-sm ui-text-secondary text-center py-2">No scores recorded.</div>';
       return;
     }
 
@@ -320,16 +351,14 @@ document.addEventListener('DOMContentLoaded', async () => {
       .slice(0, limit)
       .map((entry, idx) => {
         const isMe = entry.client_id === myClientID;
-        const medal = idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : `#${entry.rank}`;
-        const rowCls = isMe
-          ? 'bg-indigo-600/25 border-indigo-400/60'
-          : 'bg-slate-800/70 border-slate-700/80';
-        return `<div class="flex items-center justify-between px-4 py-2.5 rounded-xl border ${rowCls}">
+        const rankCls = idx < 3 ? 'ui-rank-top' : 'ui-rank-other';
+        const rowCls = isMe ? 'ui-option-card-selected' : 'ui-panel';
+        return `<div class="flex items-center justify-between px-4 py-2.5 ${rowCls}">
           <div class="flex items-center gap-2.5 min-w-0">
-            <span class="w-7 text-center font-bold text-amber-300 shrink-0">${medal}</span>
-            <span class="text-sm font-semibold text-white truncate">${escapeHTML(entry.nickname)}${isMe ? ' (You)' : ''}</span>
+            <span class="w-8 text-left font-bold tabular-nums shrink-0 ${rankCls}">#${entry.rank}</span>
+            <span class="text-sm font-semibold ui-text-primary truncate">${escapeHTML(entry.nickname)}${isMe ? ' (You)' : ''}</span>
           </div>
-          <div class="text-sm font-extrabold text-emerald-300 shrink-0">${entry.score} pts</div>
+          <div class="text-sm font-extrabold ui-text-accent tabular-nums shrink-0">${entry.score} pts</div>
         </div>`;
       })
       .join('');
@@ -339,10 +368,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     targetEl.innerHTML = '';
     review.questions.forEach((question, questionIndex) => {
       const card = document.createElement('article');
-      card.className = 'rounded-2xl border border-slate-800 bg-slate-900 p-4 space-y-3';
+      card.className = 'ui-well p-4 space-y-3';
 
       const title = document.createElement('h3');
-      title.className = 'text-sm font-bold text-white leading-relaxed';
+      title.className = 'text-sm font-bold ui-text-primary leading-relaxed';
       title.textContent = `${questionIndex + 1}. ${question.text}`;
       card.appendChild(title);
 
@@ -352,12 +381,12 @@ document.addEventListener('DOMContentLoaded', async () => {
         const isCorrect = optionIndex === question.correct_index;
         const isSelected = question.selected_option === optionIndex;
         const row = document.createElement('div');
-        row.className = `flex items-start justify-between gap-3 rounded-xl border px-3 py-2.5 text-sm ${
+        row.className = `flex items-start justify-between gap-3 px-3 py-2.5 text-sm ${
           isCorrect
-            ? 'border-emerald-500/50 bg-emerald-500/10 text-emerald-100'
+            ? 'ui-option-card-correct'
             : isSelected
-              ? 'border-rose-500/50 bg-rose-500/10 text-rose-100'
-              : 'border-slate-800 bg-slate-950/50 text-slate-300'
+              ? 'ui-option-card-wrong'
+              : 'ui-panel ui-text-secondary'
         }`;
 
         const label = document.createElement('span');
@@ -366,7 +395,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         row.appendChild(label);
 
         const detail = document.createElement('span');
-        detail.className = 'shrink-0 text-right text-xs font-semibold';
+        detail.className = 'shrink-0 text-right text-xs font-semibold tabular-nums';
         const tags = [];
         if (isCorrect) tags.push('Correct');
         if (isSelected) tags.push('Your answer');
@@ -378,7 +407,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       card.appendChild(options);
 
       const outcome = document.createElement('p');
-      outcome.className = 'text-xs font-semibold text-slate-400';
+      outcome.className = 'text-xs font-semibold ui-text-secondary tabular-nums';
       outcome.textContent = question.selected_option === null
         ? 'No answer submitted'
         : `${question.is_correct ? 'Correct' : 'Incorrect'} · ${question.points_earned} points earned`;
@@ -421,7 +450,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     el.qaBadge.textContent = String(items.length);
 
     if (items.length === 0) {
-      el.qaList.innerHTML = '<div class="text-sm text-slate-400 text-center py-8 bg-slate-900/60 border border-slate-800 rounded-2xl">No questions posted yet. Be the first to ask!</div>';
+      el.qaList.innerHTML = '<div class="text-sm ui-text-secondary text-center py-8 ui-dashed">No questions posted yet. Be the first to ask!</div>';
       return;
     }
 
@@ -430,10 +459,8 @@ document.addEventListener('DOMContentLoaded', async () => {
       const hasUpvoted = Array.isArray(item.upvoter_ids) && item.upvoter_ids.includes(myClientID);
 
       const card = document.createElement('div');
-      card.className = `p-4 rounded-2xl border space-y-2.5 ${
-        item.is_answered
-          ? 'bg-emerald-950/25 border-emerald-500/30'
-          : 'bg-slate-900 border-slate-800'
+      card.className = `p-4 space-y-2.5 ${
+        item.is_answered ? 'ui-well opacity-80' : 'ui-card'
       }`;
 
       const top = document.createElement('div');
@@ -442,14 +469,14 @@ document.addEventListener('DOMContentLoaded', async () => {
       const authorWrap = document.createElement('div');
       authorWrap.className = 'flex items-center gap-2 min-w-0';
       const author = document.createElement('span');
-      author.className = 'text-xs font-bold text-indigo-300 truncate';
+      author.className = 'text-xs font-bold ui-text-accent truncate';
       author.textContent = item.student_nickname || 'Student';
       authorWrap.appendChild(author);
 
       if (item.is_answered) {
         const ansPill = document.createElement('span');
-        ansPill.className = 'px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30';
-        ansPill.textContent = '✓ Answered';
+        ansPill.className = 'px-2 py-0.5 text-[11px] font-bold ui-badge-success';
+        ansPill.textContent = 'Answered';
         authorWrap.appendChild(ansPill);
       }
       top.appendChild(authorWrap);
@@ -457,8 +484,8 @@ document.addEventListener('DOMContentLoaded', async () => {
       const upvoteBtn = document.createElement('button');
       upvoteBtn.type = 'button';
       upvoteBtn.className = hasUpvoted
-        ? 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-extrabold bg-indigo-600 text-white shadow cursor-pointer transition'
-        : 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-800 text-slate-200 border border-slate-700 hover:border-indigo-400 cursor-pointer transition';
+        ? 'inline-flex items-center gap-1.5 px-3 py-1 text-xs tabular-nums ui-btn-primary cursor-pointer'
+        : 'inline-flex items-center gap-1.5 px-3 py-1 text-xs font-bold tabular-nums ui-btn-secondary cursor-pointer';
       upvoteBtn.textContent = `▲ ${item.upvotes}`;
       upvoteBtn.addEventListener('click', () => {
         sendWS('QA_UPVOTE', { qa_id: item.id });
@@ -468,7 +495,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       card.appendChild(top);
 
       const body = document.createElement('p');
-      body.className = 'text-sm text-slate-100 leading-relaxed break-words';
+      body.className = 'text-sm ui-text-primary leading-relaxed break-words';
       body.textContent = item.content;
       card.appendChild(body);
 
@@ -539,8 +566,12 @@ document.addEventListener('DOMContentLoaded', async () => {
         const previousSessionID = state.sessionId;
         if (p.client_id) {
           myClientID = p.client_id;
-          sessionStorage.setItem(CLIENT_ID_KEY, myClientID);
         }
+        reconnectAttempts = 0;
+        isReconnecting = false;
+        showPlayError('');
+        saveReconnectSession(currentPin, currentNickname, myClientID);
+
         state.sessionId = p.session_id || state.sessionId;
         if (previousSessionID && state.sessionId !== previousSessionID) {
           reviewedSessionID = '';
@@ -554,6 +585,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         state.remainingSec = p.remaining_sec || 0;
         state.currentQuestion = p.current_question || null;
         state.totalSec = p.current_question ? p.current_question.time_limit_sec : 30;
+        const tallySum = p.tallies
+          ? Object.values(p.tallies).reduce((acc, v) => acc + (Number(v) || 0), 0)
+          : 0;
+        state.questionResponseCount = tallySum;
         timerDeadline = state.status === 'QUESTION_ACTIVE'
           ? Date.now() + state.remainingSec * 1000 - 250
           : null;
@@ -671,26 +706,108 @@ document.addEventListener('DOMContentLoaded', async () => {
         break;
 
       case 'ERROR':
+        if (p.code === 'DUPLICATE_NICKNAME') {
+          duplicateRejected = true;
+          clearReconnectTimer();
+          clearStoredSession(true);
+          if (ws) {
+            ws.onclose = null;
+            ws.close(1000, 'Duplicate nickname');
+            ws = null;
+          }
+          el.playScreen.classList.add('hidden');
+          el.joinScreen.classList.remove('hidden');
+          showJoinError(p.message || 'That nickname is already taken in this session. Please choose another.');
+          el.joinNickname.focus();
+          break;
+        }
         showPlayError(p.message || 'Action rejected by server.');
         break;
     }
   }
 
-  async function joinRoom(pin, nickname) {
-    showJoinError('');
+  function clearReconnectTimer() {
+    if (reconnectTimer !== null) {
+      window.clearTimeout(reconnectTimer);
+      reconnectTimer = null;
+    }
+  }
+
+  function clearStoredSession(rotateToken = false) {
+    sessionStorage.removeItem(SESSION_KEY);
+    if (rotateToken) {
+      myClientID = createClientID();
+      sessionStorage.setItem(CLIENT_ID_KEY, myClientID);
+    } else {
+      sessionStorage.removeItem(CLIENT_ID_KEY);
+    }
+  }
+
+  function scheduleReconnect() {
+    if (intentionalLeave || duplicateRejected || !currentPin || !currentNickname) return;
+    if (reconnectTimer !== null) return;
+    const delay = Math.min(8000, 1000 * Math.pow(2, reconnectAttempts));
+    reconnectAttempts += 1;
+    showPlayError('Connection lost. Reconnecting automatically...');
+    reconnectTimer = window.setTimeout(() => {
+      reconnectTimer = null;
+      attemptReconnect();
+    }, delay);
+  }
+
+  async function attemptReconnect() {
+    if (intentionalLeave || duplicateRejected || !currentPin || !currentNickname) return;
+    if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return;
+    if (isReconnecting) return;
+    isReconnecting = true;
+    try {
+      await joinRoom(currentPin, currentNickname, { isReconnect: true });
+    } catch (err) {
+      isReconnecting = false;
+      if (err && err.sessionMissing) {
+        clearStoredSession(true);
+        el.playScreen.classList.add('hidden');
+        el.joinScreen.classList.remove('hidden');
+        showJoinError(err.message || 'Session is no longer active.');
+        return;
+      }
+      scheduleReconnect();
+    }
+  }
+
+  async function joinRoom(pin, nickname, { isReconnect = false } = {}) {
+    if (!isReconnect) {
+      showJoinError('');
+    }
     el.joinSubmitBtn.disabled = true;
     el.joinSubmitBtn.textContent = 'Connecting...';
+    clearReconnectTimer();
+    duplicateRejected = false;
+    intentionalLeave = false;
+
+    const existing = readSavedSession();
+    if (existing && existing.pin && existing.pin !== pin) {
+      clearStoredSession(true);
+    } else if (existing && existing.pin === pin && (existing.reconnectToken || existing.participantId)) {
+      myClientID = existing.reconnectToken || existing.participantId;
+      sessionStorage.setItem(CLIENT_ID_KEY, myClientID);
+    }
 
     try {
       const res = await fetch(`/api/sessions/${encodeURIComponent(pin)}`);
       const data = await res.json();
       if (!res.ok) {
-        throw new Error(data.error || 'Session not found. Check your 6-digit PIN.');
+        if (res.status === 404) {
+          clearStoredSession(true);
+        }
+        const err = new Error(data.error || 'Session not found. Check your 6-digit PIN.');
+        err.sessionMissing = res.status === 404;
+        throw err;
       }
 
       currentPin = pin;
       currentNickname = nickname;
-      sessionStorage.setItem(SESSION_KEY, JSON.stringify({ pin, nickname }));
+      saveReconnectSession(pin, nickname, myClientID);
 
       const url = new URL(window.location.href);
       url.searchParams.set('pin', pin);
@@ -698,24 +815,41 @@ document.addEventListener('DOMContentLoaded', async () => {
 
       el.joinScreen.classList.add('hidden');
       el.playScreen.classList.remove('hidden');
-      showPlayError('');
-      switchTab('quiz');
+      if (!isReconnect) {
+        showPlayError('');
+        switchTab('quiz');
+      }
+
+      if (ws) {
+        ws.onclose = null;
+        ws.onerror = null;
+        ws.close();
+        ws = null;
+      }
 
       const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      let wsURL = `${proto}//${window.location.host}/ws/sessions/${encodeURIComponent(pin)}?role=student&nickname=${encodeURIComponent(nickname)}&client_id=${encodeURIComponent(myClientID)}`;
+      let wsURL = `${proto}//${window.location.host}/ws/sessions/${encodeURIComponent(pin)}?role=student&nickname=${encodeURIComponent(nickname)}&client_id=${encodeURIComponent(myClientID)}&reconnect_token=${encodeURIComponent(myClientID)}`;
       if (authToken) {
         wsURL += `&token=${encodeURIComponent(authToken)}`;
       }
 
       setConnStatus(false);
       ws = new WebSocket(wsURL);
-      ws.onopen = () => setConnStatus(true);
+      ws.onopen = () => {
+        setConnStatus(true);
+        isReconnecting = false;
+        reconnectAttempts = 0;
+        showPlayError('');
+      };
       ws.onclose = () => {
         setConnStatus(false);
-        if (!intentionalLeave) showPlayError('Connection lost. Please rejoin the session.');
+        isReconnecting = false;
+        if (!intentionalLeave && !duplicateRejected) {
+          scheduleReconnect();
+        }
       };
       ws.onerror = () => {
-        if (!intentionalLeave) showPlayError('WebSocket connection error occurred.');
+        setConnStatus(false);
       };
       ws.onmessage = (event) => {
         try {
@@ -725,7 +859,12 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
       };
     } catch (err) {
-      showJoinError(err.message || 'Unable to join session.');
+      isReconnecting = false;
+      if (!isReconnect) {
+        showJoinError(err.message || 'Unable to join session.');
+      } else {
+        throw err;
+      }
     } finally {
       el.joinSubmitBtn.disabled = false;
       el.joinSubmitBtn.textContent = 'Enter Classroom →';
@@ -774,6 +913,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   el.leaveConfirmBtn.addEventListener('click', () => {
     intentionalLeave = true;
+    clearReconnectTimer();
     timerDeadline = null;
     if (ws && ws.readyState === WebSocket.OPEN) {
       sendWS('LEAVE_SESSION');
@@ -782,9 +922,24 @@ document.addEventListener('DOMContentLoaded', async () => {
       ws.close(1000, 'Student left quiz');
     }
     ws = null;
-    sessionStorage.removeItem(SESSION_KEY);
-    sessionStorage.removeItem(CLIENT_ID_KEY);
+    clearStoredSession(false);
     window.location.replace(authRole === 'student' ? '/student' : '/join');
+  });
+
+  window.addEventListener('online', () => {
+    if (!el.playScreen.classList.contains('hidden')) {
+      clearReconnectTimer();
+      attemptReconnect();
+    }
+  });
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && !el.playScreen.classList.contains('hidden')) {
+      if (!ws || ws.readyState === WebSocket.CLOSED) {
+        clearReconnectTimer();
+        attemptReconnect();
+      }
+    }
   });
 
   el.tabQuizBtn.addEventListener('click', () => switchTab('quiz'));
@@ -838,19 +993,21 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   let joined = false;
-  try {
-    const savedRaw = sessionStorage.getItem(SESSION_KEY);
-    if (savedRaw) {
-      const saved = JSON.parse(savedRaw);
-      if (saved && saved.pin && saved.nickname && (!urlPin || urlPin === saved.pin)) {
-        el.joinPin.value = saved.pin;
-        el.joinNickname.value = saved.nickname;
-        joined = true;
-        await joinRoom(saved.pin, saved.nickname);
+  const saved = readSavedSession();
+  if (saved && saved.pin && saved.nickname) {
+    if (urlPin && urlPin !== saved.pin) {
+      clearStoredSession(true);
+    } else {
+      const token = saved.reconnectToken || saved.participantId;
+      if (token) {
+        myClientID = token;
+        sessionStorage.setItem(CLIENT_ID_KEY, myClientID);
       }
+      el.joinPin.value = saved.pin;
+      el.joinNickname.value = saved.nickname;
+      joined = true;
+      await joinRoom(saved.pin, saved.nickname);
     }
-  } catch (_) {
-    sessionStorage.removeItem(SESSION_KEY);
   }
 
   if (!joined && autoJoin && /^\d{6}$/.test(urlPin) && el.joinNickname.value.trim()) {

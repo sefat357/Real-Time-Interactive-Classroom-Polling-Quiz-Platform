@@ -95,6 +95,12 @@ func (h *Handler) ServeWS(w http.ResponseWriter, r *http.Request) {
 		}
 		clientID = strings.TrimSpace(r.URL.Query().Get("client_id"))
 		if clientID == "" {
+			clientID = strings.TrimSpace(r.URL.Query().Get("reconnect_token"))
+		}
+		if clientID == "" {
+			clientID = strings.TrimSpace(r.URL.Query().Get("participant_id"))
+		}
+		if clientID == "" {
 			clientID = uuid.NewString()
 		}
 

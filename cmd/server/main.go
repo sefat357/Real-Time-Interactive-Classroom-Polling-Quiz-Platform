@@ -28,7 +28,6 @@ func main() {
 	if err != nil {
 		log.Fatalf("[FATAL] Failed to initialize database: %v", err)
 	}
-	defer database.Close()
 	log.Printf("[INFO] Database initialized at %s with WAL mode", cfg.DBPath)
 
 	// Repositories & Services
@@ -78,23 +77,34 @@ func main() {
 	// Graceful shutdown on SIGINT / SIGTERM
 	quit := make(chan os.Signal, 1)
 	signal.Notify(quit, os.Interrupt, syscall.SIGTERM)
+	defer signal.Stop(quit)
 	sig := <-quit
 	log.Printf("[INFO] Received signal '%s', initiating graceful shutdown...", sig)
 
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-
-	// Graceful shutdown order: httpServer.Shutdown -> hub.Shutdown -> worker.Shutdown -> db.Close (deferred)
-	if err := srv.Shutdown(ctx); err != nil {
+	// Graceful shutdown order: httpServer.Shutdown -> hub.Shutdown -> worker.Shutdown -> WAL checkpoint -> db.Close
+	httpCtx, httpCancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer httpCancel()
+	if err := srv.Shutdown(httpCtx); err != nil {
 		log.Printf("[ERROR] Server shutdown error: %v", err)
 	}
 
-	if err := hub.Shutdown(ctx); err != nil {
+	hubCtx, hubCancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer hubCancel()
+	if err := hub.Shutdown(hubCtx); err != nil {
 		log.Printf("[ERROR] WebSocket hub shutdown error: %v", err)
 	}
 
-	if err := worker.Shutdown(ctx); err != nil {
+	workerCtx, workerCancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer workerCancel()
+	if err := worker.Shutdown(workerCtx); err != nil {
 		log.Printf("[ERROR] Async persistence worker shutdown error: %v", err)
+	}
+
+	if _, err := database.Exec("PRAGMA wal_checkpoint(TRUNCATE);"); err != nil {
+		log.Printf("[WARN] SQLite WAL checkpoint failed: %v", err)
+	}
+	if err := database.Close(); err != nil {
+		log.Printf("[ERROR] Database close error: %v", err)
 	}
 
 	log.Println("[INFO] Server exited cleanly.")

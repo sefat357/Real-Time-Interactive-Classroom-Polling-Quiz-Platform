@@ -3,6 +3,7 @@ package ws
 import (
 	"encoding/json"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/gorilla/websocket"
@@ -35,10 +36,12 @@ type clientMessage struct {
 
 // Client represents a single WebSocket connection (host or student) inside a Room.
 type Client struct {
-	room      *Room
-	conn      *websocket.Conn
-	send      chan []byte
-	closeOnce sync.Once
+	room         *Room
+	conn         *websocket.Conn
+	send         chan []byte
+	closeOnce    sync.Once
+	writeStarted atomic.Bool
+	writeDone    chan struct{}
 
 	role     string
 	clientID string
@@ -49,12 +52,13 @@ type Client struct {
 // NewClient constructs a Client bound to a Room and WebSocket connection.
 func NewClient(room *Room, conn *websocket.Conn, role, clientID, nickname string) *Client {
 	return &Client{
-		room:     room,
-		conn:     conn,
-		send:     make(chan []byte, sendBufferSize),
-		role:     role,
-		clientID: clientID,
-		nickname: nickname,
+		room:      room,
+		conn:      conn,
+		send:      make(chan []byte, sendBufferSize),
+		writeDone: make(chan struct{}),
+		role:      role,
+		clientID:  clientID,
+		nickname:  nickname,
 	}
 }
 
@@ -116,10 +120,12 @@ func (c *Client) readPump() {
 // writePump pumps messages from the buffered send channel to the WebSocket connection.
 // This is the SOLE goroutine permitted to write to c.conn.
 func (c *Client) writePump() {
+	c.writeStarted.Store(true)
 	ticker := time.NewTicker(pingPeriod)
 	defer func() {
 		ticker.Stop()
 		_ = c.conn.Close()
+		close(c.writeDone)
 	}()
 
 	for {

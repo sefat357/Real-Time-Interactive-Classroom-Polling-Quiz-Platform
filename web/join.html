@@ -6,41 +6,45 @@
   <title>Join Live Classroom Quiz</title>
   <link rel="stylesheet" href="/css/app.css" />
 </head>
-<body class="min-h-screen bg-slate-950 text-slate-100 antialiased">
+<body class="min-h-screen ui-canvas antialiased">
 
   <!-- 1. Join Screen -->
   <main id="join-screen" class="min-h-screen flex items-center justify-center p-4">
-    <div class="w-full max-w-md bg-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-7 shadow-2xl space-y-6">
+    <div class="w-full max-w-md ui-card p-6 sm:p-7 space-y-6">
       <div class="flex justify-start">
-        <a id="join-dashboard-link" href="/" class="hidden text-sm font-semibold text-indigo-300 hover:text-indigo-200 transition">← Dashboard</a>
+        <a id="join-dashboard-link" href="/" class="hidden text-xs font-semibold ui-link-accent">← Dashboard</a>
       </div>
-      <div class="text-center space-y-1.5">
-        <div class="mx-auto w-12 h-12 rounded-2xl bg-indigo-600 flex items-center justify-center font-black text-xl text-white shadow-lg">Q</div>
-        <h1 class="text-2xl font-extrabold text-white tracking-tight">Join Live Session</h1>
-        <p class="text-sm text-slate-400">No registration required. Enter your room PIN &amp; name.</p>
+      <div class="space-y-2">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 ui-logo-mark flex items-center justify-center font-black text-base">Q</div>
+          <span class="text-xs font-bold uppercase tracking-widest ui-text-accent">Live Classroom</span>
+        </div>
+        <h1 class="text-2xl font-extrabold ui-text-primary tracking-tight">Join Session</h1>
+        <p class="text-sm ui-text-secondary">No registration required. Enter your 6-digit PIN and nickname.</p>
       </div>
 
-      <div id="join-error" class="hidden p-3.5 rounded-xl bg-rose-500/15 border border-rose-500/30 text-sm text-rose-300"></div>
+      <div id="join-error" class="hidden p-3 text-sm ui-banner-error"></div>
 
       <form id="join-form" class="space-y-4">
         <div class="space-y-1.5">
-          <label for="join-pin" class="block text-xs font-semibold uppercase tracking-wider text-slate-400">6-Digit Session PIN</label>
-          <input id="join-pin" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="6" required placeholder="123456" class="w-full bg-slate-800 border border-slate-700 rounded-2xl px-4 py-3.5 text-center font-mono text-2xl font-black tracking-widest text-white placeholder-slate-500 focus:outline-none focus:border-indigo-400" />
+          <label for="join-pin" class="block text-xs font-semibold uppercase tracking-wider ui-text-secondary">6-Digit Session PIN</label>
+          <input id="join-pin" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="6" required placeholder="123456" class="w-full ui-input px-4 py-3 text-center font-mono tabular-nums text-2xl font-black tracking-widest" />
         </div>
 
         <div class="space-y-1.5">
-          <label for="join-nickname" class="block text-xs font-semibold uppercase tracking-wider text-slate-400">Nickname / Student ID</label>
-          <input id="join-nickname" type="text" maxlength="40" required placeholder="e.g., Ayesha (2022331001)" class="w-full bg-slate-800 border border-slate-700 rounded-2xl px-4 py-3.5 text-base text-white placeholder-slate-500 focus:outline-none focus:border-indigo-400" />
+          <label for="join-nickname" class="block text-xs font-semibold uppercase tracking-wider ui-text-secondary">Nickname / Student ID</label>
+          <input id="join-nickname" type="text" maxlength="40" required placeholder="e.g., Ayesha (2022331001)" class="w-full ui-input px-3.5 py-3 text-base" />
         </div>
 
-        <button id="join-submit-btn" type="submit" class="w-full py-4 rounded-2xl font-bold text-base bg-indigo-600 hover:bg-indigo-500 text-white shadow-lg transition cursor-pointer">
+        <button id="join-submit-btn" type="submit" class="w-full py-3.5 text-sm ui-btn-primary cursor-pointer">
           Enter Classroom →
         </button>
       </form>
 
-      <div id="join-auth-footer" class="pt-3 border-t border-slate-800 text-center">
-        <a id="join-portal-link" href="/" class="text-xs font-semibold text-indigo-300 hover:text-indigo-200 transition">
-          Have an account? Log In / Student Dashboard →
+      <div id="join-auth-footer" class="pt-4 ui-border-t flex items-center justify-between">
+        <span class="text-xs ui-text-muted">Registered student?</span>
+        <a id="join-portal-link" href="/" class="text-xs font-semibold ui-link-accent">
+          Log In / Dashboard →
         </a>
       </div>
     </div>
@@ -49,132 +53,135 @@
   <!-- 2. Connected Student Portal -->
   <div id="play-screen" class="hidden min-h-screen flex flex-col">
     <!-- Sticky Mobile Header -->
-    <header class="sticky top-0 z-20 bg-slate-900/95 backdrop-blur border-b border-slate-800 px-4 py-3">
+    <header class="sticky top-0 z-20 ui-nav px-4 py-3">
       <div class="max-w-lg mx-auto flex items-center justify-between gap-2">
-        <div class="min-w-0 flex items-center gap-2">
-          <span id="stu-conn-dot" class="w-2.5 h-2.5 rounded-full bg-amber-400 shrink-0"></span>
+        <div class="min-w-0 flex items-center gap-2.5">
+          <span id="stu-conn-dot" class="w-2.5 h-2.5 rounded-full ui-dot-warn shrink-0"></span>
           <div class="min-w-0">
             <div class="flex items-center gap-1.5">
-              <span id="stu-header-nick" class="text-sm font-bold text-white truncate">Student</span>
-              <span id="stu-header-pin" class="px-2 py-0.5 rounded-md bg-slate-800 border border-slate-700 font-mono text-xs text-indigo-300">------</span>
+              <span id="stu-header-nick" class="text-sm font-bold ui-text-primary truncate">Student</span>
+              <span id="stu-header-pin" class="px-2 py-0.5 ui-badge-neutral font-mono tabular-nums text-xs">------</span>
             </div>
-            <div id="stu-quiz-title" class="text-xs text-slate-400 truncate">Live Classroom</div>
+            <div id="stu-quiz-title" class="text-xs ui-text-secondary truncate">Live Classroom</div>
           </div>
         </div>
 
         <div class="flex items-center gap-2 shrink-0">
-          <a id="stu-header-dashboard" href="/" class="hidden px-2.5 py-1 rounded-xl text-xs font-semibold text-indigo-300 hover:text-white bg-indigo-500/10 border border-indigo-500/30 whitespace-nowrap">← Dashboard</a>
-          <div id="stu-score-pill" class="px-3 py-1 rounded-xl bg-emerald-500/20 border border-emerald-500/30 text-xs font-extrabold text-emerald-300">
+          <a id="stu-header-dashboard" href="/" class="hidden px-2.5 py-1 text-xs font-semibold ui-btn-accent-soft whitespace-nowrap">← Dashboard</a>
+          <div id="stu-score-pill" class="px-2.5 py-1 ui-badge-accent text-xs font-extrabold tabular-nums">
             0 pts
           </div>
-          <button id="stu-leave-btn" type="button" class="px-2.5 py-1 rounded-xl text-xs font-semibold text-slate-200 hover:text-white bg-slate-800 border border-slate-700 whitespace-nowrap cursor-pointer">
+          <button id="stu-leave-btn" type="button" class="px-2.5 py-1 text-xs font-semibold ui-btn-secondary whitespace-nowrap cursor-pointer">
             Leave Quiz
           </button>
         </div>
       </div>
 
       <!-- Mobile Tab Switcher -->
-      <div class="max-w-lg mx-auto mt-2.5 grid grid-cols-2 gap-1.5 p-1 bg-slate-800/80 rounded-xl">
-        <button id="stu-tab-quiz" type="button" class="py-2 rounded-lg text-xs font-bold bg-indigo-600 text-white shadow cursor-pointer">
+      <div class="max-w-lg mx-auto mt-2.5 grid grid-cols-2 gap-1.5 ui-tab-group">
+        <button id="stu-tab-quiz" type="button" class="py-2 text-xs ui-tab-active cursor-pointer">
           Quiz Stage
         </button>
-        <button id="stu-tab-qa" type="button" class="py-2 rounded-lg text-xs font-bold text-slate-300 hover:text-white cursor-pointer">
-          Q&amp;A Board (<span id="stu-qa-badge">0</span>)
+        <button id="stu-tab-qa" type="button" class="py-2 text-xs ui-tab-idle cursor-pointer">
+          Q&amp;A Board (<span id="stu-qa-badge" class="tabular-nums">0</span>)
         </button>
       </div>
     </header>
 
     <!-- Main Mobile Content -->
     <main class="flex-1 max-w-lg w-full mx-auto px-4 py-5 space-y-4">
-      <div id="stu-error" class="hidden p-3.5 rounded-xl bg-rose-500/15 border border-rose-500/30 text-sm text-rose-300"></div>
+      <div id="stu-error" class="hidden p-3.5 text-sm ui-banner-error"></div>
 
       <!-- QUIZ TAB -->
       <section id="stu-quiz-panel" class="space-y-4">
         <!-- LOBBY -->
-        <div id="stu-lobby" class="bg-slate-900 border border-slate-800 rounded-3xl p-6 text-center space-y-5 shadow-xl">
-          <div class="inline-flex px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-sky-500/20 text-sky-300 border border-sky-500/30">
-            You're In!
+        <div id="stu-lobby" class="ui-card p-6 space-y-5">
+          <div class="flex items-center justify-between gap-2">
+            <span class="inline-flex px-2.5 py-0.5 text-xs font-bold uppercase tracking-wider ui-badge-accent">
+              Connected
+            </span>
+            <span class="text-xs font-mono tabular-nums ui-text-secondary">PIN <span id="stu-lobby-pin" class="font-bold ui-text-primary">------</span></span>
           </div>
           <div class="space-y-1">
-            <h2 id="stu-lobby-nick" class="text-2xl font-extrabold text-white">Student</h2>
-            <p class="text-sm text-slate-400">Room PIN <span id="stu-lobby-pin" class="font-mono font-bold text-indigo-300">------</span></p>
+            <div class="text-xs uppercase tracking-wider ui-text-muted">Joined As</div>
+            <h2 id="stu-lobby-nick" class="text-2xl font-extrabold ui-text-primary">Student</h2>
           </div>
-          <div class="bg-slate-800/60 border border-slate-700/80 rounded-2xl p-4">
-            <div class="text-xs uppercase tracking-wider text-slate-400">Classmates Joined</div>
-            <div id="stu-lobby-count" class="text-3xl font-black text-emerald-300 mt-1">1</div>
+          <div class="ui-panel p-4 flex items-center justify-between">
+            <span class="text-xs font-semibold uppercase tracking-wider ui-text-secondary">Classmates Joined</span>
+            <span id="stu-lobby-count" class="text-2xl font-black ui-text-accent tabular-nums">1</span>
           </div>
-          <p class="text-sm text-slate-300 animate-pulse">Waiting for instructor to start the next question...</p>
+          <p class="text-sm ui-text-secondary animate-pulse">Waiting for instructor to start the next question...</p>
         </div>
 
         <!-- QUESTION ACTIVE / REVEAL -->
         <div id="stu-question" class="hidden space-y-4">
-          <div class="bg-slate-900 border border-slate-800 rounded-3xl p-5 space-y-4 shadow-xl">
+          <div class="ui-card p-5 space-y-4">
             <div class="flex items-center justify-between gap-2">
-              <span id="stu-q-progress" class="px-3 py-1 rounded-xl text-xs font-bold bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
+              <span id="stu-q-progress" class="px-2.5 py-1 text-xs font-bold uppercase tracking-wider ui-badge-accent tabular-nums">
                 Question 1 of 1
               </span>
-              <span id="stu-timer-text" class="px-3 py-1 rounded-xl bg-slate-800 border border-slate-700 font-mono text-base font-black text-white">
+              <span id="stu-timer-text" class="px-3 py-1 ui-panel font-mono tabular-nums text-base font-black ui-text-primary">
                 30s
               </span>
             </div>
 
-            <div class="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden">
-              <div id="stu-timer-bar" class="h-full bg-emerald-400 transition-all duration-300" style="width: 100%"></div>
+            <div class="w-full h-2 ui-timer-track">
+              <div id="stu-timer-bar" class="h-full ui-timer-fill" style="width: 100%"></div>
             </div>
 
-            <h2 id="stu-question-text" class="text-lg sm:text-xl font-bold text-white leading-snug"></h2>
+            <h2 id="stu-question-text" class="text-lg sm:text-xl font-bold ui-text-primary leading-snug"></h2>
           </div>
 
           <!-- Ack / Feedback Banners -->
-          <div id="stu-ack-banner" class="hidden p-3.5 rounded-2xl bg-indigo-500/15 border border-indigo-500/30 text-sm font-semibold text-indigo-200 text-center"></div>
-          <div id="stu-result-banner" class="hidden p-4 rounded-2xl text-center space-y-1"></div>
-          <div id="stu-score-rank-card" class="hidden p-3.5 rounded-2xl bg-slate-900 border border-slate-800 flex items-center justify-between text-sm"></div>
+          <div id="stu-ack-banner" class="hidden p-3.5 text-sm font-semibold ui-banner-accent text-center"></div>
+          <div id="stu-result-banner" class="hidden p-4 text-center space-y-1"></div>
+          <div id="stu-score-rank-card" class="hidden p-3.5 ui-card flex items-center justify-between text-sm"></div>
 
           <!-- Touch-Friendly Options -->
-          <div id="stu-options" class="space-y-3"></div>
-          <button id="stu-answer-submit" type="button" disabled class="w-full min-h-12 px-4 py-3 rounded-2xl text-base font-bold bg-slate-800 text-slate-500 border border-slate-700 cursor-not-allowed transition">
+          <div id="stu-options" class="space-y-2.5"></div>
+          <button id="stu-answer-submit" type="button" disabled class="w-full min-h-12 px-4 py-3 text-base ui-btn-primary">
             Select an answer
           </button>
         </div>
 
         <!-- COMPLETED -->
-        <div id="stu-completed" class="hidden bg-slate-900 border border-slate-800 rounded-3xl p-6 space-y-5 shadow-xl">
-          <div class="text-center space-y-2">
-            <div class="inline-flex px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+        <div id="stu-completed" class="hidden ui-card p-6 space-y-5">
+          <div class="space-y-1.5">
+            <div class="inline-flex px-2.5 py-0.5 text-xs font-bold uppercase tracking-wider ui-badge-success">
               Session Complete
             </div>
-            <h2 class="text-2xl font-black text-white">Final Results</h2>
+            <h2 class="text-2xl font-black ui-text-primary tracking-tight">Final Results</h2>
           </div>
 
-          <div class="flex justify-center">
-            <a id="stu-completed-dashboard-btn" href="/" class="hidden px-4 py-2 rounded-xl text-sm font-semibold text-indigo-300 hover:text-white bg-indigo-500/10 border border-indigo-500/30 transition">Back to Dashboard</a>
+          <div>
+            <a id="stu-completed-dashboard-btn" href="/" class="hidden inline-flex px-4 py-2 text-xs font-semibold ui-btn-accent-soft">← Back to Dashboard</a>
           </div>
 
           <div class="grid grid-cols-2 gap-3">
-            <div class="bg-slate-800/80 border border-slate-700 rounded-2xl p-4 text-center">
-              <div class="text-xs uppercase text-slate-400">Your Score</div>
-              <div id="stu-final-score" class="text-3xl font-black text-emerald-300 mt-1">0</div>
+            <div class="ui-panel p-4">
+              <div class="text-xs uppercase tracking-wider ui-text-secondary">Your Score</div>
+              <div id="stu-final-score" class="text-3xl font-black ui-text-accent tabular-nums mt-1">0</div>
             </div>
-            <div class="bg-slate-800/80 border border-slate-700 rounded-2xl p-4 text-center">
-              <div class="text-xs uppercase text-slate-400">Your Rank</div>
-              <div id="stu-final-rank" class="text-3xl font-black text-amber-300 mt-1">-</div>
+            <div class="ui-panel p-4">
+              <div class="text-xs uppercase tracking-wider ui-text-secondary">Your Rank</div>
+              <div id="stu-final-rank" class="text-3xl font-black ui-text-primary tabular-nums mt-1">-</div>
             </div>
           </div>
 
           <div class="space-y-2">
-            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400">Top 5 Leaderboard</h3>
+            <h3 class="text-xs font-bold uppercase tracking-wider ui-text-secondary">Top 5 Leaderboard</h3>
             <div id="stu-final-leaderboard" class="space-y-2"></div>
           </div>
 
-          <section class="border-t border-slate-800 pt-4 space-y-3">
+          <section class="ui-border-t pt-4 space-y-3">
             <div class="flex flex-wrap items-center justify-between gap-3">
-              <h3 class="text-base font-bold text-white">Answer Review</h3>
+              <h3 class="text-base font-bold ui-text-primary">Answer Review</h3>
               <div id="stu-review-export-actions" class="hidden flex flex-wrap items-center gap-2">
-                <button id="stu-review-download" type="button" class="px-3 py-2 rounded-xl text-xs font-semibold bg-slate-800 text-indigo-300 border border-slate-700 hover:bg-slate-700 cursor-pointer">Download Report</button>
-                <button id="stu-review-print" type="button" class="px-3 py-2 rounded-xl text-xs font-semibold bg-slate-800 text-slate-200 border border-slate-700 hover:bg-slate-700 cursor-pointer">Print / Save PDF</button>
+                <button id="stu-review-download" type="button" class="px-3 py-1.5 text-xs font-semibold ui-btn-accent-soft cursor-pointer">Download Report</button>
+                <button id="stu-review-print" type="button" class="px-3 py-1.5 text-xs font-semibold ui-btn-secondary cursor-pointer">Print / Save PDF</button>
               </div>
             </div>
-            <div id="stu-review-locked" class="p-4 rounded-xl border border-slate-700 bg-slate-800/60 text-sm text-slate-300">
+            <div id="stu-review-locked" class="p-4 ui-panel text-sm ui-text-secondary">
               Answers will appear here once your instructor reveals them.
             </div>
             <div id="stu-answer-review" class="hidden space-y-3"></div>
@@ -184,13 +191,13 @@
 
       <!-- Q&A TAB -->
       <section id="stu-qa-panel" class="hidden space-y-4">
-        <form id="stu-qa-form" class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3 shadow-lg">
+        <form id="stu-qa-form" class="ui-card p-4 space-y-3">
           <div class="flex items-center justify-between">
-            <label for="stu-qa-input" class="text-xs font-bold uppercase tracking-wider text-slate-400">Ask a Question</label>
-            <span id="stu-qa-char-count" class="text-xs text-slate-400">0 / 280</span>
+            <label for="stu-qa-input" class="text-xs font-bold uppercase tracking-wider ui-text-secondary">Ask a Question</label>
+            <span id="stu-qa-char-count" class="text-xs ui-text-muted tabular-nums">0 / 280</span>
           </div>
-          <textarea id="stu-qa-input" rows="2" maxlength="280" placeholder="Ask the instructor or upvote classmates' questions..." class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-indigo-400 resize-none"></textarea>
-          <button id="stu-qa-submit-btn" type="submit" class="w-full py-2.5 rounded-xl text-sm font-bold bg-indigo-600 hover:bg-indigo-500 text-white transition cursor-pointer">
+          <textarea id="stu-qa-input" rows="2" maxlength="280" placeholder="Ask the instructor or upvote classmates' questions..." class="w-full ui-input px-3.5 py-2.5 text-sm resize-none"></textarea>
+          <button id="stu-qa-submit-btn" type="submit" class="w-full py-2.5 text-sm ui-btn-primary cursor-pointer">
             Post Question
           </button>
         </form>
@@ -199,15 +206,15 @@
       </section>
     </main>
 
-    <div id="stu-leave-dialog" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4" role="dialog" aria-modal="true" aria-labelledby="stu-leave-title">
-      <div class="w-full max-w-sm rounded-2xl border border-slate-700 bg-slate-900 p-5 shadow-2xl space-y-4">
+    <div id="stu-leave-dialog" class="hidden fixed inset-0 z-50 flex items-center justify-center ui-modal-backdrop p-4" role="dialog" aria-modal="true" aria-labelledby="stu-leave-title">
+      <div class="w-full max-w-sm ui-modal p-5 space-y-4">
         <div class="space-y-1">
-          <h2 id="stu-leave-title" class="text-lg font-bold text-white">Leave this quiz?</h2>
-          <p class="text-sm leading-relaxed text-slate-300">Your submitted answers are saved.</p>
+          <h2 id="stu-leave-title" class="text-lg font-bold ui-text-primary">Leave this quiz?</h2>
+          <p class="text-sm leading-relaxed ui-text-secondary">Your submitted answers are saved.</p>
         </div>
         <div class="grid grid-cols-2 gap-3">
-          <button id="stu-leave-cancel" type="button" class="min-h-11 rounded-xl border border-slate-700 bg-slate-800 px-3 py-2 text-sm font-semibold text-slate-200 hover:bg-slate-700 cursor-pointer">Cancel</button>
-          <button id="stu-leave-confirm" type="button" class="min-h-11 rounded-xl bg-rose-600 px-3 py-2 text-sm font-bold text-white hover:bg-rose-500 cursor-pointer">Leave Quiz</button>
+          <button id="stu-leave-cancel" type="button" class="min-h-11 px-3 py-2 text-sm font-semibold ui-btn-secondary cursor-pointer">Cancel</button>
+          <button id="stu-leave-confirm" type="button" class="min-h-11 px-3 py-2 text-sm ui-btn-danger cursor-pointer">Leave Quiz</button>
         </div>
       </div>
     </div>

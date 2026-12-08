@@ -6,30 +6,30 @@
   <title>Live Classroom Polling &amp; Quiz Platform</title>
   <link rel="stylesheet" href="/css/app.css" />
 </head>
-<body class="min-h-screen bg-slate-950 text-slate-100 antialiased">
+<body class="min-h-screen ui-canvas antialiased">
 
   <!-- Top Navigation (Authenticated Dashboard / Builder) -->
-  <header id="top-nav" class="hidden sticky top-0 z-30 bg-slate-900/90 backdrop-blur border-b border-slate-800">
+  <header id="top-nav" class="hidden sticky top-0 z-30 ui-nav">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
-      <div class="flex items-center gap-3">
-        <div class="w-9 h-9 rounded-xl bg-indigo-600 flex items-center justify-center font-black text-white shadow">Q</div>
-        <div>
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-9 h-9 ui-logo-mark flex items-center justify-center font-black text-base shrink-0">Q</div>
+        <div class="min-w-0">
           <div class="flex items-center gap-2">
-            <span class="text-sm font-bold text-white tracking-tight">Classroom Live Quiz</span>
-            <span id="nav-role-badge" class="px-2 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">Instructor</span>
+            <span class="text-sm font-bold ui-text-primary tracking-tight">Classroom Live Quiz</span>
+            <span id="nav-role-badge" class="px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider ui-badge-accent">Instructor</span>
           </div>
-          <div id="nav-user-name" class="text-xs text-slate-400"></div>
+          <div id="nav-user-name" class="text-xs ui-text-secondary truncate"></div>
         </div>
       </div>
 
-      <nav class="flex items-center gap-2 sm:gap-3">
-        <button id="nav-dashboard-btn" type="button" class="px-3.5 py-2 rounded-xl text-sm font-medium text-slate-200 hover:bg-slate-800 transition cursor-pointer">
+      <nav class="flex items-center gap-2 sm:gap-3 shrink-0">
+        <button id="nav-dashboard-btn" type="button" class="px-3.5 py-2 text-sm font-medium ui-btn-secondary cursor-pointer">
           Dashboard
         </button>
-        <button id="nav-new-quiz-btn" type="button" class="px-3.5 py-2 rounded-xl text-sm font-semibold bg-indigo-600 hover:bg-indigo-500 text-white transition cursor-pointer">
+        <button id="nav-new-quiz-btn" type="button" class="px-3.5 py-2 text-sm ui-btn-primary cursor-pointer">
           + New Quiz
         </button>
-        <button id="nav-logout-btn" type="button" class="px-3.5 py-2 rounded-xl text-sm font-medium text-rose-300 hover:bg-rose-500/10 border border-slate-700 transition cursor-pointer">
+        <button id="nav-logout-btn" type="button" class="px-3.5 py-2 text-sm font-medium ui-btn-danger-soft cursor-pointer">
           Logout
         </button>
       </nav>
@@ -38,63 +38,67 @@
 
   <!-- 1. Auth View -->
   <main id="auth-view" class="hidden min-h-screen flex items-center justify-center p-4">
-    <div class="w-full max-w-md bg-slate-900 border border-slate-800 rounded-3xl p-7 shadow-2xl space-y-6">
-      <div class="text-center space-y-1.5">
-        <div class="mx-auto w-12 h-12 rounded-2xl bg-indigo-600 flex items-center justify-center font-black text-xl text-white shadow-lg">Q</div>
-        <h1 class="text-2xl font-extrabold text-white tracking-tight">Classroom Portal</h1>
-        <p class="text-sm text-slate-400">Real-Time Interactive Classroom Polling &amp; Quiz</p>
+    <div class="w-full max-w-md ui-card p-6 sm:p-7 space-y-6">
+      <div class="space-y-2">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 ui-logo-mark flex items-center justify-center font-black text-base">Q</div>
+          <span class="text-xs font-bold uppercase tracking-widest ui-text-accent">Classroom Portal</span>
+        </div>
+        <h1 class="text-2xl font-extrabold ui-text-primary tracking-tight">Sign in to your workspace</h1>
+        <p class="text-sm ui-text-secondary">Real-Time Interactive Classroom Polling &amp; Quiz</p>
       </div>
 
-      <div class="flex p-1 bg-slate-800 rounded-xl gap-1">
-        <button id="tab-login" type="button" class="flex-1 py-2.5 text-sm font-semibold rounded-lg bg-indigo-600 text-white shadow cursor-pointer">Log In</button>
-        <button id="tab-register" type="button" class="flex-1 py-2.5 text-sm font-semibold rounded-lg text-slate-300 hover:text-white cursor-pointer">Sign Up</button>
+      <div class="flex ui-tab-group gap-1">
+        <button id="tab-login" type="button" class="flex-1 py-2 text-sm ui-tab-active cursor-pointer">Log In</button>
+        <button id="tab-register" type="button" class="flex-1 py-2 text-sm ui-tab-idle cursor-pointer">Sign Up</button>
       </div>
 
-      <div id="auth-error" class="hidden p-3 rounded-xl bg-rose-500/15 border border-rose-500/30 text-sm text-rose-300"></div>
+      <div id="auth-error" class="hidden p-3 text-sm ui-banner-error"></div>
 
       <form id="auth-form" class="space-y-4">
         <div id="auth-name-group" class="hidden space-y-1.5">
-          <label for="auth-name" class="block text-xs font-semibold uppercase tracking-wider text-slate-400">Full Name</label>
-          <input id="auth-name" type="text" placeholder="e.g., Ayesha Rahman or Prof. Alan" class="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-indigo-400" />
+          <label for="auth-name" class="block text-xs font-semibold uppercase tracking-wider ui-text-secondary">Full Name</label>
+          <input id="auth-name" type="text" placeholder="e.g., Ayesha Rahman or Prof. Alan" class="w-full ui-input px-3.5 py-2.5 text-sm" />
         </div>
 
         <div class="space-y-1.5">
-          <label for="auth-email" class="block text-xs font-semibold uppercase tracking-wider text-slate-400">Email</label>
-          <input id="auth-email" type="email" required placeholder="you@university.edu" class="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-indigo-400" />
+          <label for="auth-email" class="block text-xs font-semibold uppercase tracking-wider ui-text-secondary">Email</label>
+          <input id="auth-email" type="email" required placeholder="you@university.edu" class="w-full ui-input px-3.5 py-2.5 text-sm" />
         </div>
 
         <div class="space-y-1.5">
-          <label for="auth-password" class="block text-xs font-semibold uppercase tracking-wider text-slate-400">Password</label>
-          <input id="auth-password" type="password" required minlength="8" placeholder="At least 8 characters" class="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-indigo-400" />
+          <label for="auth-password" class="block text-xs font-semibold uppercase tracking-wider ui-text-secondary">Password</label>
+          <input id="auth-password" type="password" required minlength="8" placeholder="At least 8 characters" class="w-full ui-input px-3.5 py-2.5 text-sm" />
         </div>
 
         <div id="auth-confirm-group" class="hidden space-y-1.5">
-          <label for="auth-confirm-password" class="block text-xs font-semibold uppercase tracking-wider text-slate-400">Confirm Password</label>
-          <input id="auth-confirm-password" type="password" minlength="8" placeholder="Re-enter your password" class="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-indigo-400" />
+          <label for="auth-confirm-password" class="block text-xs font-semibold uppercase tracking-wider ui-text-secondary">Confirm Password</label>
+          <input id="auth-confirm-password" type="password" minlength="8" placeholder="Re-enter your password" class="w-full ui-input px-3.5 py-2.5 text-sm" />
         </div>
 
         <div id="auth-role-group" class="hidden space-y-2">
-          <div class="block text-xs font-semibold uppercase tracking-wider text-slate-400">I am signing up as</div>
+          <div class="block text-xs font-semibold uppercase tracking-wider ui-text-secondary">Account Role</div>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            <button type="button" data-role-card="student" class="text-left p-3.5 rounded-2xl border-2 border-indigo-500 bg-indigo-500/15 transition cursor-pointer">
-              <div class="text-sm font-bold text-white">Student</div>
-              <div class="text-xs text-slate-300 mt-0.5 leading-snug">Join quizzes &amp; track your scores</div>
+            <button type="button" data-role-card="student" class="text-left p-3.5 ui-role-card-active cursor-pointer">
+              <div class="text-sm font-bold ui-text-primary">Student</div>
+              <div class="text-xs ui-text-secondary mt-0.5 leading-snug">Join quizzes &amp; track your scores</div>
             </button>
-            <button type="button" data-role-card="instructor" class="text-left p-3.5 rounded-2xl border-2 border-slate-700 bg-slate-800/70 hover:border-slate-500 transition cursor-pointer">
-              <div class="text-sm font-bold text-white">Instructor</div>
-              <div class="text-xs text-slate-400 mt-0.5 leading-snug">Create quizzes, host live sessions &amp; export reports</div>
+            <button type="button" data-role-card="instructor" class="text-left p-3.5 ui-role-card-idle cursor-pointer">
+              <div class="text-sm font-bold ui-text-primary">Instructor</div>
+              <div class="text-xs ui-text-secondary mt-0.5 leading-snug">Create quizzes, host live sessions &amp; export reports</div>
             </button>
           </div>
         </div>
 
-        <button id="auth-submit-btn" type="submit" class="w-full py-3 rounded-xl font-semibold text-sm bg-indigo-600 hover:bg-indigo-500 text-white shadow-lg transition cursor-pointer">
+        <button id="auth-submit-btn" type="submit" class="w-full py-2.5 text-sm ui-btn-primary cursor-pointer">
           Log In
         </button>
       </form>
 
-      <div class="pt-4 border-t border-slate-800 text-center">
-        <a href="/join" class="inline-flex items-center justify-center gap-1.5 text-sm font-semibold text-indigo-300 hover:text-indigo-200 transition">
-          Join a Quiz as Guest (PIN) →
+      <div class="pt-4 ui-border-t flex items-center justify-between text-sm">
+        <span class="ui-text-muted text-xs">No account needed to play</span>
+        <a href="/join" class="inline-flex items-center gap-1 text-sm font-semibold ui-link-accent">
+          Join via PIN →
         </a>
       </div>
     </div>
@@ -102,46 +106,46 @@
 
   <!-- 1b. Student Dashboard View -->
   <main id="student-dashboard-view" class="hidden max-w-5xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6 sm:space-y-8">
-    <div id="stu-dash-error" class="hidden p-4 rounded-xl bg-rose-500/15 border border-rose-500/30 text-sm text-rose-300"></div>
+    <div id="stu-dash-error" class="hidden p-4 text-sm ui-banner-error"></div>
 
-    <section class="bg-slate-900 border border-slate-800 rounded-2xl p-5 sm:p-7 shadow-lg">
+    <section class="ui-card p-5 sm:p-7">
       <div class="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-5">
         <div class="space-y-1.5">
-          <div class="inline-flex px-2.5 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">Student Portal</div>
-          <h2 class="text-2xl font-extrabold text-white">Join a Live Quiz</h2>
-          <p class="max-w-xl text-sm text-slate-400">Enter the 6-digit PIN shown by your instructor.</p>
+          <div class="inline-flex px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider ui-badge-accent">Student Portal</div>
+          <h2 class="text-2xl font-extrabold ui-text-primary tracking-tight">Join a Live Quiz</h2>
+          <p class="max-w-xl text-sm ui-text-secondary">Enter the 6-digit PIN shown on the classroom projector.</p>
         </div>
         <form id="stu-dash-join-form" class="w-full lg:max-w-md flex flex-col sm:flex-row gap-2.5">
           <label class="sr-only" for="stu-dash-pin">6-digit Session PIN</label>
-          <input id="stu-dash-pin" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required aria-describedby="stu-dash-join-error" placeholder="6-digit PIN" class="min-w-0 flex-1 bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-center font-mono text-xl font-black tracking-widest text-white placeholder-slate-500 focus:outline-none focus:border-indigo-400" />
-          <button id="stu-dash-join-btn" type="submit" class="shrink-0 min-h-12 px-5 rounded-xl text-sm font-bold bg-indigo-600 hover:bg-indigo-500 text-white shadow transition cursor-pointer">Join Quiz</button>
+          <input id="stu-dash-pin" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required aria-describedby="stu-dash-join-error" placeholder="6-digit PIN" class="min-w-0 flex-1 ui-input px-4 py-2.5 text-center font-mono tabular-nums text-xl font-black tracking-widest" />
+          <button id="stu-dash-join-btn" type="submit" class="shrink-0 min-h-11 px-5 text-sm ui-btn-primary cursor-pointer">Join Quiz</button>
         </form>
       </div>
-      <div id="stu-dash-join-error" class="hidden mt-3 text-sm text-rose-300" role="alert"></div>
+      <div id="stu-dash-join-error" class="hidden mt-3 text-sm ui-text-danger" role="alert"></div>
     </section>
 
     <section class="grid grid-cols-1 sm:grid-cols-3 gap-3" aria-label="Quiz statistics">
-      <div class="bg-slate-900/80 border border-slate-800 rounded-xl px-4 py-3.5">
-        <div class="text-xs font-semibold uppercase tracking-wider text-slate-400">Quizzes Taken</div>
-        <div id="stu-stat-quizzes" class="mt-1 text-2xl font-extrabold text-white">0</div>
+      <div class="ui-card px-4 py-3.5">
+        <div class="text-xs font-semibold uppercase tracking-wider ui-text-secondary">Quizzes Taken</div>
+        <div id="stu-stat-quizzes" class="mt-1 text-2xl font-extrabold ui-text-primary tabular-nums">0</div>
       </div>
-      <div class="bg-slate-900/80 border border-slate-800 rounded-xl px-4 py-3.5">
-        <div class="text-xs font-semibold uppercase tracking-wider text-slate-400">Total Points</div>
-        <div id="stu-stat-points" class="mt-1 text-2xl font-extrabold text-emerald-300">—</div>
+      <div class="ui-card px-4 py-3.5">
+        <div class="text-xs font-semibold uppercase tracking-wider ui-text-secondary">Total Points</div>
+        <div id="stu-stat-points" class="mt-1 text-2xl font-extrabold ui-text-accent tabular-nums">—</div>
       </div>
-      <div class="bg-slate-900/80 border border-slate-800 rounded-xl px-4 py-3.5">
-        <div class="text-xs font-semibold uppercase tracking-wider text-slate-400">Best Rank</div>
-        <div id="stu-stat-rank" class="mt-1 text-2xl font-extrabold text-amber-300">—</div>
+      <div class="ui-card px-4 py-3.5">
+        <div class="text-xs font-semibold uppercase tracking-wider ui-text-secondary">Best Rank</div>
+        <div id="stu-stat-rank" class="mt-1 text-2xl font-extrabold ui-text-primary tabular-nums">—</div>
       </div>
     </section>
 
     <section class="space-y-4">
       <div class="flex items-center justify-between gap-4">
         <div>
-          <h2 class="text-xl font-bold text-white">My Quiz History</h2>
-          <p class="text-sm text-slate-400">Your completed sessions, scores, and answer reviews.</p>
+          <h2 class="text-xl font-bold ui-text-primary tracking-tight">My Quiz History</h2>
+          <p class="text-sm ui-text-secondary">Your completed sessions, scores, and answer reviews.</p>
         </div>
-        <button id="stu-refresh-history-btn" type="button" class="shrink-0 px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition cursor-pointer">
+        <button id="stu-refresh-history-btn" type="button" class="shrink-0 px-3.5 py-2 text-xs font-semibold ui-btn-secondary cursor-pointer">
           Refresh
         </button>
       </div>
@@ -151,22 +155,22 @@
 
   <!-- 2. Instructor Dashboard View -->
   <main id="dashboard-view" class="hidden max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-8">
-    <div id="dash-error" class="hidden p-4 rounded-xl bg-rose-500/15 border border-rose-500/30 text-sm text-rose-300"></div>
-    <div id="dash-success" class="hidden p-4 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-sm text-emerald-300" role="status"></div>
+    <div id="dash-error" class="hidden p-4 text-sm ui-banner-error"></div>
+    <div id="dash-success" class="hidden p-4 text-sm ui-banner-success" role="status"></div>
 
     <!-- Stats Row -->
     <section class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-      <div class="bg-slate-900/80 border border-slate-800 rounded-2xl p-5">
-        <div class="text-xs font-semibold uppercase tracking-wider text-slate-400">Saved Quizzes</div>
-        <div id="stat-quizzes" class="text-3xl font-extrabold text-white mt-1">0</div>
+      <div class="ui-card p-5">
+        <div class="text-xs font-semibold uppercase tracking-wider ui-text-secondary">Saved Quizzes</div>
+        <div id="stat-quizzes" class="text-3xl font-extrabold ui-text-primary tabular-nums mt-1">0</div>
       </div>
-      <div class="bg-slate-900/80 border border-slate-800 rounded-2xl p-5">
-        <div class="text-xs font-semibold uppercase tracking-wider text-slate-400">Total Sessions</div>
-        <div id="stat-sessions" class="text-3xl font-extrabold text-indigo-300 mt-1">0</div>
+      <div class="ui-card p-5">
+        <div class="text-xs font-semibold uppercase tracking-wider ui-text-secondary">Total Sessions</div>
+        <div id="stat-sessions" class="text-3xl font-extrabold ui-text-primary tabular-nums mt-1">0</div>
       </div>
-      <div class="bg-slate-900/80 border border-slate-800 rounded-2xl p-5">
-        <div class="text-xs font-semibold uppercase tracking-wider text-slate-400">Active Sessions</div>
-        <div id="stat-active" class="text-3xl font-extrabold text-emerald-300 mt-1">0</div>
+      <div class="ui-card p-5">
+        <div class="text-xs font-semibold uppercase tracking-wider ui-text-secondary">Active Sessions</div>
+        <div id="stat-active" class="text-3xl font-extrabold ui-text-accent tabular-nums mt-1">0</div>
       </div>
     </section>
 
@@ -174,10 +178,10 @@
     <section class="space-y-4">
       <div class="flex items-center justify-between gap-4">
         <div>
-          <h2 class="text-xl font-bold text-white">Your Quizzes &amp; Polls</h2>
-          <p class="text-sm text-slate-400">Launch any quiz into a live classroom room with a 6-digit PIN &amp; QR code.</p>
+          <h2 class="text-xl font-bold ui-text-primary tracking-tight">Your Quizzes &amp; Polls</h2>
+          <p class="text-sm ui-text-secondary">Launch any quiz into a live classroom room with a 6-digit PIN &amp; QR code.</p>
         </div>
-        <button id="dash-new-quiz-btn" type="button" class="px-4 py-2.5 rounded-xl text-sm font-semibold bg-indigo-600 hover:bg-indigo-500 text-white transition cursor-pointer">
+        <button id="dash-new-quiz-btn" type="button" class="px-4 py-2 text-sm ui-btn-primary cursor-pointer">
           + New Quiz
         </button>
       </div>
@@ -187,19 +191,19 @@
     <!-- Session History Table -->
     <section class="space-y-4">
       <div>
-        <h2 class="text-xl font-bold text-white">Session History</h2>
-        <p class="text-sm text-slate-400">Rejoin active live sessions or inspect past classroom runs.</p>
+        <h2 class="text-xl font-bold ui-text-primary tracking-tight">Session History</h2>
+        <p class="text-sm ui-text-secondary">Rejoin active live sessions or inspect past classroom runs.</p>
       </div>
-      <div class="bg-slate-900/80 border border-slate-800 rounded-2xl overflow-hidden shadow-lg">
+      <div class="ui-card overflow-hidden">
         <div class="overflow-x-auto">
           <table class="w-full text-left border-collapse">
             <thead>
-              <tr class="bg-slate-900 text-xs font-semibold uppercase tracking-wider text-slate-400">
-                <th class="px-4 py-3.5">Quiz Title</th>
-                <th class="px-4 py-3.5">PIN</th>
-                <th class="px-4 py-3.5">Status</th>
-                <th class="px-4 py-3.5">Started</th>
-                <th class="px-4 py-3.5 text-right">Action</th>
+              <tr class="ui-panel ui-border-b text-xs font-semibold uppercase tracking-wider ui-text-secondary">
+                <th class="px-4 py-3">Quiz Title</th>
+                <th class="px-4 py-3">PIN</th>
+                <th class="px-4 py-3">Status</th>
+                <th class="px-4 py-3">Started</th>
+                <th class="px-4 py-3 text-right">Action</th>
               </tr>
             </thead>
             <tbody id="sessions-table-body"></tbody>
@@ -213,151 +217,151 @@
   <main id="builder-view" class="hidden max-w-4xl mx-auto px-4 sm:px-6 py-8 space-y-6">
     <div class="flex flex-wrap items-center justify-between gap-4">
       <div>
-        <h2 id="qb-heading" class="text-2xl font-extrabold text-white">Create Quiz</h2>
-        <p class="text-sm text-slate-400">Add questions, configure server timers, and mark correct answers.</p>
+        <h2 id="qb-heading" class="text-2xl font-extrabold ui-text-primary tracking-tight">Create Quiz</h2>
+        <p class="text-sm ui-text-secondary">Add questions, configure server timers, and mark correct answers.</p>
       </div>
-      <button id="qb-cancel" type="button" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-300 hover:text-white bg-slate-800 hover:bg-slate-700 transition cursor-pointer">
+      <button id="qb-cancel" type="button" class="px-4 py-2 text-sm font-medium ui-btn-secondary cursor-pointer">
         Back to Dashboard
       </button>
     </div>
 
-    <div id="qb-error" class="hidden p-4 rounded-xl bg-rose-500/15 border border-rose-500/30 text-sm text-rose-300"></div>
+    <div id="qb-error" class="hidden p-4 text-sm ui-banner-error"></div>
 
-    <div class="bg-slate-900/80 border border-slate-800 rounded-2xl p-6 space-y-4">
+    <div class="ui-card p-5 sm:p-6 space-y-4">
       <div class="space-y-1.5">
-        <label for="qb-title" class="block text-xs font-semibold uppercase tracking-wider text-slate-400">Quiz Title</label>
-        <input id="qb-title" type="text" placeholder="e.g., Operating Systems & Concurrency Week 4" class="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-base text-white placeholder-slate-500 focus:outline-none focus:border-indigo-400" />
+        <label for="qb-title" class="block text-xs font-semibold uppercase tracking-wider ui-text-secondary">Quiz Title</label>
+        <input id="qb-title" type="text" placeholder="e.g., Operating Systems & Concurrency Week 4" class="w-full ui-input px-3.5 py-2.5 text-base" />
       </div>
       <div class="space-y-1.5">
-        <label for="qb-description" class="block text-xs font-semibold uppercase tracking-wider text-slate-400">Description (Optional)</label>
-        <input id="qb-description" type="text" placeholder="Short summary for your dashboard" class="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-indigo-400" />
+        <label for="qb-description" class="block text-xs font-semibold uppercase tracking-wider ui-text-secondary">Description (Optional)</label>
+        <input id="qb-description" type="text" placeholder="Short summary for your dashboard" class="w-full ui-input px-3.5 py-2 text-sm" />
       </div>
     </div>
 
-    <div id="qb-questions" class="space-y-5"></div>
+    <div id="qb-questions" class="space-y-4"></div>
 
     <div class="flex flex-wrap items-center justify-between gap-4 pt-2">
-      <button id="qb-add-question" type="button" class="px-5 py-3 rounded-xl text-sm font-semibold bg-slate-800 hover:bg-slate-700 text-indigo-300 border border-indigo-500/30 transition cursor-pointer">
+      <button id="qb-add-question" type="button" class="px-5 py-2.5 text-sm font-semibold ui-btn-accent-soft cursor-pointer">
         + Add Question
       </button>
-      <button id="qb-save" type="button" class="px-7 py-3 rounded-xl text-sm font-bold bg-indigo-600 hover:bg-indigo-500 text-white shadow-lg transition cursor-pointer">
+      <button id="qb-save" type="button" class="px-6 py-2.5 text-sm ui-btn-primary cursor-pointer">
         <span id="qb-save-label">Save Quiz</span>
       </button>
     </div>
   </main>
 
   <!-- 4. Live Host Projection View -->
-  <main id="host-view" class="hidden min-h-screen flex flex-col bg-slate-950">
+  <main id="host-view" class="hidden min-h-screen flex flex-col ui-canvas">
     <!-- Host Projector Header -->
-    <header class="bg-slate-900 border-b border-slate-800 px-4 sm:px-6 py-3.5">
+    <header class="ui-nav px-4 sm:px-6 py-3">
       <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-4">
-        <div class="flex items-center gap-3">
-          <button id="host-exit-btn" type="button" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition cursor-pointer">
+        <div class="flex items-center gap-3 min-w-0">
+          <button id="host-exit-btn" type="button" class="px-3 py-1.5 text-xs font-semibold ui-btn-secondary cursor-pointer">
             ← Dashboard
           </button>
-          <h1 id="host-quiz-title" class="text-lg sm:text-xl font-extrabold text-white truncate">Live Session</h1>
-          <span id="host-status-badge" class="px-2.5 py-1 rounded-full text-xs font-bold bg-sky-500/20 text-sky-300 border border-sky-500/30">LOBBY</span>
-          <span id="host-conn-badge" class="px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-500/20 text-amber-300">Connecting...</span>
+          <h1 id="host-quiz-title" class="text-lg sm:text-xl font-extrabold ui-text-primary truncate">Live Session</h1>
+          <span id="host-status-badge" class="px-2.5 py-0.5 text-xs font-bold uppercase tracking-wider ui-badge-neutral">LOBBY</span>
+          <span id="host-conn-badge" class="px-2.5 py-0.5 text-xs font-semibold ui-badge-accent">Connecting...</span>
         </div>
 
-        <div class="flex items-center gap-3">
-          <div id="host-pin-badge" class="px-4 py-1.5 rounded-xl bg-indigo-600/25 border border-indigo-400/40 font-mono text-lg font-black text-indigo-200 tracking-widest">
+        <div class="flex items-center gap-2.5">
+          <div id="host-pin-badge" class="px-3.5 py-1.5 ui-badge-accent font-mono tabular-nums text-base font-black tracking-widest">
             PIN ------
           </div>
-          <div id="host-participant-count" class="px-4 py-1.5 rounded-xl bg-emerald-500/20 border border-emerald-500/30 text-base font-bold text-emerald-300">
+          <div id="host-participant-count" class="px-3.5 py-1.5 ui-badge-neutral tabular-nums text-sm font-bold">
             0 Joined
           </div>
         </div>
       </div>
     </header>
 
-    <div id="host-error" class="hidden max-w-7xl w-full mx-auto mt-4 p-3.5 rounded-xl bg-rose-500/20 border border-rose-500/40 text-sm text-rose-200"></div>
+    <div id="host-error" class="hidden max-w-7xl w-full mx-auto mt-4 p-3.5 text-sm ui-banner-error"></div>
 
     <!-- Main Host Grid: Stage (Left) + Q&A Moderation (Right) -->
     <div class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
       <!-- Left Projection Stage -->
       <section class="lg:col-span-8 flex flex-col gap-6">
         <!-- LOBBY PANEL -->
-        <div id="host-lobby-panel" class="bg-slate-900/90 border border-slate-800 rounded-3xl p-6 sm:p-8 space-y-8 shadow-2xl">
+        <div id="host-lobby-panel" class="ui-card p-6 sm:p-8 space-y-8">
           <div class="grid grid-cols-1 md:grid-cols-2 gap-8 items-center">
             <div class="space-y-4">
-              <div class="text-xs font-bold uppercase tracking-widest text-indigo-300">Join From Mobile Browser</div>
+              <div class="text-xs font-bold uppercase tracking-widest ui-text-accent">Join From Mobile Browser</div>
               <div class="space-y-1">
-                <div class="text-sm text-slate-400">Game PIN</div>
-                <div id="host-lobby-pin" class="text-6xl sm:text-7xl font-black font-mono tracking-widest text-white">000000</div>
+                <div class="text-sm ui-text-secondary">Room PIN</div>
+                <div id="host-lobby-pin" class="text-6xl sm:text-7xl font-black font-mono tabular-nums tracking-widest ui-text-primary">000000</div>
               </div>
-              <div class="space-y-2 pt-2">
-                <div id="host-join-url" class="text-xs sm:text-sm font-mono text-slate-300 bg-slate-800 px-3.5 py-2.5 rounded-xl border border-slate-700 break-all"></div>
-                <button id="host-copy-url-btn" type="button" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-indigo-300 border border-slate-700 transition cursor-pointer">
+              <div class="space-y-2.5 pt-2">
+                <div id="host-join-url" class="text-xs sm:text-sm font-mono ui-text-secondary ui-well px-3.5 py-2.5 break-all"></div>
+                <button id="host-copy-url-btn" type="button" class="px-3.5 py-2 text-xs font-semibold ui-btn-secondary cursor-pointer">
                   Copy Join URL
                 </button>
               </div>
             </div>
 
             <div class="flex flex-col items-center justify-center">
-              <div id="host-qr-box" class="bg-white p-3 rounded-2xl shadow-xl"></div>
-              <span class="text-xs text-slate-400 mt-2.5">Scan QR code to join instantly</span>
+              <div id="host-qr-box" class="bg-white p-3 rounded-[10px]"></div>
+              <span class="text-xs ui-text-secondary mt-2.5">Scan QR code to join</span>
             </div>
           </div>
 
-          <div class="border-t border-slate-800 pt-6 space-y-3">
+          <div class="ui-border-t pt-6 space-y-3">
             <div class="flex items-center justify-between">
-              <h3 class="text-sm font-bold uppercase tracking-wider text-slate-400">Connected Students</h3>
+              <h3 class="text-xs font-bold uppercase tracking-wider ui-text-secondary">Connected Students</h3>
             </div>
-            <div id="host-roster" class="flex flex-wrap gap-2.5 min-h-[3rem]"></div>
+            <div id="host-roster" class="flex flex-wrap gap-2 min-h-[3rem]"></div>
           </div>
 
           <div class="pt-2 flex justify-end">
-            <button id="host-start-btn" type="button" class="w-full sm:w-auto px-8 py-4 rounded-2xl text-lg font-extrabold bg-emerald-600 hover:bg-emerald-500 text-white shadow-xl transition cursor-pointer">
+            <button id="host-start-btn" type="button" class="w-full sm:w-auto px-7 py-3.5 text-base ui-btn-primary cursor-pointer">
               Start Quiz (Question 1) →
             </button>
           </div>
         </div>
 
         <!-- QUESTION ACTIVE / REVEAL PANEL -->
-        <div id="host-question-panel" class="hidden bg-slate-900/90 border border-slate-800 rounded-3xl p-6 sm:p-8 space-y-6 shadow-2xl">
+        <div id="host-question-panel" class="hidden ui-card p-6 sm:p-8 space-y-6">
           <div class="flex flex-wrap items-center justify-between gap-4">
-            <span id="host-q-progress" class="px-3.5 py-1.5 rounded-xl text-sm font-bold bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
+            <span id="host-q-progress" class="px-3 py-1 text-xs font-bold uppercase tracking-wider ui-badge-accent tabular-nums">
               Question 1 of 1
             </span>
             <div class="flex items-center gap-4">
-              <span id="host-response-count" class="text-sm sm:text-base font-bold text-slate-300">0 / 0 Answered</span>
-              <span id="host-timer-text" class="px-4 py-1.5 rounded-xl bg-slate-800 border border-slate-700 font-mono text-2xl font-black text-white">30s</span>
+              <span id="host-response-count" class="text-sm sm:text-base font-bold ui-text-secondary tabular-nums">0 / 0 Answered</span>
+              <span id="host-timer-text" class="px-3.5 py-1 ui-panel font-mono tabular-nums text-2xl font-black ui-text-primary">30s</span>
             </div>
           </div>
 
           <!-- Countdown Progress Bar -->
-          <div class="w-full h-3 bg-slate-800 rounded-full overflow-hidden">
-            <div id="host-timer-bar" class="h-full bg-emerald-400 transition-all duration-300" style="width: 100%"></div>
+          <div class="w-full h-2 ui-timer-track">
+            <div id="host-timer-bar" class="h-full ui-timer-fill" style="width: 100%"></div>
           </div>
 
           <!-- Question Text -->
-          <h2 id="host-question-text" class="text-2xl sm:text-4xl font-extrabold text-white leading-tight"></h2>
+          <h2 id="host-question-text" class="text-2xl sm:text-4xl font-extrabold ui-text-primary leading-tight"></h2>
 
           <!-- Question-closed waiting message -->
-          <div id="host-reveal-banner" class="hidden p-4 rounded-2xl bg-emerald-500/20 border border-emerald-500/40 text-lg font-bold text-emerald-200"></div>
+          <div id="host-reveal-banner" class="hidden p-4 text-base font-semibold ui-banner-accent"></div>
 
           <!-- Live Chart.js Tally Chart -->
-          <div class="relative h-72 sm:h-80 w-full bg-slate-950/60 border border-slate-800 rounded-2xl p-4">
+          <div class="relative h-72 sm:h-80 w-full ui-well p-4">
             <canvas id="host-tally-chart"></canvas>
           </div>
 
           <!-- Top 5 Leaderboard (on QUESTION_REVEAL) -->
           <div id="host-leaderboard-wrap" class="hidden space-y-3 pt-2">
-            <h3 class="text-sm font-bold uppercase tracking-wider text-amber-300">Top 5 Leaderboard</h3>
+            <h3 class="text-xs font-bold uppercase tracking-wider ui-text-accent">Top 5 Leaderboard</h3>
             <div id="host-leaderboard-list" class="space-y-2"></div>
           </div>
 
           <!-- Host Controls -->
-          <div class="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-slate-800">
-            <button id="host-end-btn" type="button" class="px-4 py-2.5 rounded-xl text-sm font-semibold bg-rose-600/20 hover:bg-rose-600/30 text-rose-300 border border-rose-500/40 transition cursor-pointer">
+          <div class="flex flex-wrap items-center justify-between gap-3 pt-4 ui-border-t">
+            <button id="host-end-btn" type="button" class="px-4 py-2 text-sm font-semibold ui-btn-danger-soft cursor-pointer">
               End Quiz
             </button>
             <div class="flex items-center gap-3">
-              <button id="host-reveal-btn" type="button" class="px-6 py-3 rounded-xl text-base font-bold bg-amber-500 hover:bg-amber-400 text-slate-950 shadow-lg transition cursor-pointer">
+              <button id="host-reveal-btn" type="button" class="px-5 py-2.5 text-sm ui-btn-primary cursor-pointer">
                 End Question
               </button>
-              <button id="host-next-btn" type="button" class="hidden px-6 py-3 rounded-xl text-base font-bold bg-indigo-600 hover:bg-indigo-500 text-white shadow-lg transition cursor-pointer">
+              <button id="host-next-btn" type="button" class="hidden px-5 py-2.5 text-sm ui-btn-primary cursor-pointer">
                 Next Question →
               </button>
             </div>
@@ -365,38 +369,38 @@
         </div>
 
         <!-- COMPLETED PANEL -->
-        <div id="host-completed-panel" class="hidden bg-slate-900/90 border border-slate-800 rounded-3xl p-6 sm:p-8 space-y-6 shadow-2xl">
-          <div class="text-center space-y-2">
-            <div class="inline-flex px-4 py-1 rounded-full text-xs font-bold uppercase tracking-widest bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+        <div id="host-completed-panel" class="hidden ui-card p-6 sm:p-8 space-y-6">
+          <div class="space-y-1.5">
+            <div class="inline-flex px-2.5 py-0.5 text-xs font-bold uppercase tracking-wider ui-badge-success">
               Session Complete
             </div>
-            <h2 class="text-3xl sm:text-4xl font-black text-white">Final Leaderboard</h2>
+            <h2 class="text-3xl font-black ui-text-primary tracking-tight">Final Leaderboard</h2>
           </div>
 
-          <div id="host-final-leaderboard" class="space-y-2.5"></div>
+          <div id="host-final-leaderboard" class="space-y-2"></div>
 
-          <section class="border-t border-slate-800 pt-5 space-y-4">
+          <section class="ui-border-t pt-5 space-y-4">
             <div class="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h3 class="text-lg font-bold text-white">Answer Review</h3>
-                <p class="text-sm text-slate-400">Review the answer key and response distribution for every question.</p>
+                <h3 class="text-lg font-bold ui-text-primary">Answer Review</h3>
+                <p class="text-sm ui-text-secondary">Review the answer key and response distribution for every question.</p>
               </div>
               <div class="flex items-center gap-3">
-                <span id="host-answers-revealed-badge" class="hidden px-3 py-1 rounded-full text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">Answers Revealed ✓</span>
-                <button id="host-reveal-answers-btn" type="button" class="px-4 py-2.5 rounded-xl text-sm font-bold bg-amber-500 hover:bg-amber-400 text-slate-950 transition cursor-pointer">Reveal Answers to Students</button>
+                <span id="host-answers-revealed-badge" class="hidden px-3 py-1 text-xs font-bold ui-badge-success">Answers Revealed</span>
+                <button id="host-reveal-answers-btn" type="button" class="px-4 py-2 text-sm ui-btn-primary cursor-pointer">Reveal Answers to Students</button>
               </div>
             </div>
             <div id="host-answer-review" class="space-y-3"></div>
           </section>
 
-          <div class="flex flex-wrap items-center justify-center gap-3 pt-4">
-            <button id="host-download-csv-btn" type="button" class="px-5 py-3 rounded-xl text-sm font-bold bg-slate-800 hover:bg-slate-700 text-indigo-300 border border-indigo-500/30 transition cursor-pointer">
+          <div class="flex flex-wrap items-center justify-end gap-3 pt-4 ui-border-t">
+            <button id="host-download-csv-btn" type="button" class="px-4 py-2 text-sm font-semibold ui-btn-secondary cursor-pointer">
               Download CSV Report
             </button>
-            <button id="host-download-pdf-btn" type="button" class="px-5 py-3 rounded-xl text-sm font-bold bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-500/30 transition cursor-pointer">
+            <button id="host-download-pdf-btn" type="button" class="px-4 py-2 text-sm font-semibold ui-btn-secondary cursor-pointer">
               Download PDF Report
             </button>
-            <button id="host-completed-back-btn" type="button" class="px-6 py-3 rounded-xl text-base font-bold bg-indigo-600 hover:bg-indigo-500 text-white transition cursor-pointer">
+            <button id="host-completed-back-btn" type="button" class="px-5 py-2 text-sm ui-btn-primary cursor-pointer">
               Return to Dashboard
             </button>
           </div>
@@ -404,26 +408,26 @@
       </section>
 
       <!-- Right Sidebar: Live Q&A Moderation -->
-      <aside class="lg:col-span-4 bg-slate-900/90 border border-slate-800 rounded-3xl p-5 flex flex-col max-h-[82vh] shadow-xl">
-        <div class="flex items-center justify-between pb-4 border-b border-slate-800">
-          <h3 class="text-base font-bold text-white">Live Student Q&amp;A</h3>
-          <span id="host-qa-count" class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">0</span>
+      <aside class="lg:col-span-4 ui-card p-5 flex flex-col max-h-[82vh]">
+        <div class="flex items-center justify-between pb-3.5 ui-border-b">
+          <h3 class="text-sm font-bold uppercase tracking-wider ui-text-primary">Live Student Q&amp;A</h3>
+          <span id="host-qa-count" class="px-2 py-0.5 text-xs font-bold tabular-nums ui-badge-accent">0</span>
         </div>
         <div id="host-qa-list" class="flex-1 overflow-y-auto space-y-3 pt-4 pr-1"></div>
       </aside>
     </div>
   </main>
 
-  <div id="review-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4" role="dialog" aria-modal="true" aria-labelledby="review-modal-title">
-    <div class="w-full max-w-3xl max-h-[90vh] overflow-hidden rounded-2xl border border-slate-700 bg-slate-900 shadow-2xl flex flex-col">
-      <header class="flex items-center justify-between gap-3 border-b border-slate-800 px-5 py-4">
-        <h2 id="review-modal-title" class="text-lg font-bold text-white">Answer Review</h2>
+  <div id="review-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center ui-modal-backdrop p-4" role="dialog" aria-modal="true" aria-labelledby="review-modal-title">
+    <div class="w-full max-w-3xl max-h-[90vh] overflow-hidden ui-modal flex flex-col">
+      <header class="flex items-center justify-between gap-3 ui-border-b px-5 py-4">
+        <h2 id="review-modal-title" class="text-lg font-bold ui-text-primary">Answer Review</h2>
         <div class="flex items-center gap-2">
           <div id="review-modal-export-actions" class="hidden flex flex-wrap items-center gap-2">
-            <button id="review-modal-download" type="button" disabled class="px-3 py-2 rounded-lg text-xs font-semibold bg-slate-800 text-indigo-300 border border-slate-700 hover:bg-slate-700 cursor-pointer disabled:opacity-50">Download Report</button>
-            <button id="review-modal-print" type="button" disabled class="px-3 py-2 rounded-lg text-xs font-semibold bg-slate-800 text-slate-200 border border-slate-700 hover:bg-slate-700 cursor-pointer disabled:opacity-50">Print / Save PDF</button>
+            <button id="review-modal-download" type="button" disabled class="px-3 py-1.5 text-xs font-semibold ui-btn-accent-soft cursor-pointer">Download Report</button>
+            <button id="review-modal-print" type="button" disabled class="px-3 py-1.5 text-xs font-semibold ui-btn-secondary cursor-pointer">Print / Save PDF</button>
           </div>
-          <button id="review-modal-close" type="button" class="rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-sm font-semibold text-slate-200 hover:bg-slate-700 cursor-pointer">Close</button>
+          <button id="review-modal-close" type="button" class="px-3 py-1.5 text-xs font-semibold ui-btn-secondary cursor-pointer">Close</button>
         </div>
       </header>
       <div id="review-modal-body" class="overflow-y-auto p-5 space-y-4"></div>

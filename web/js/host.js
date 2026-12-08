@@ -1,16 +1,17 @@
 import { api, getToken } from './api.js';
 
-const OPTION_COLORS = [
-  'rgba(99, 102, 241, 0.85)',  // Indigo
-  'rgba(14, 165, 233, 0.85)',  // Sky
-  'rgba(245, 158, 11, 0.85)',  // Amber
-  'rgba(236, 72, 153, 0.85)',  // Pink
-  'rgba(168, 85, 247, 0.85)',  // Purple
-  'rgba(20, 184, 166, 0.85)',  // Teal
+const NEUTRAL_BAR_COLORS = [
+  '#52525B',
+  '#3F3F46',
+  '#71717A',
+  '#52525B',
+  '#3F3F46',
+  '#71717A',
 ];
 
-const CORRECT_COLOR = 'rgba(16, 185, 129, 0.95)';
-const DIMMED_COLOR = 'rgba(100, 116, 139, 0.45)';
+const LEADING_COLOR = '#F97316';
+const CORRECT_COLOR = '#22C55E';
+const DIMMED_COLOR = '#3F3F46';
 
 function escapeHTML(str) {
   return String(str)
@@ -114,8 +115,8 @@ export function initHostView({ onExit }) {
   function setConnectionStatus(text, isConnected) {
     el.connBadge.textContent = text;
     el.connBadge.className = isConnected
-      ? 'inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
-      : 'inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-500/20 text-amber-300 border border-amber-500/30';
+      ? 'inline-flex items-center px-2.5 py-0.5 text-xs font-semibold ui-badge-success'
+      : 'inline-flex items-center px-2.5 py-0.5 text-xs font-semibold ui-badge-accent';
   }
 
   function renderQRCode(pin) {
@@ -128,20 +129,20 @@ export function initHostView({ onExit }) {
         type: 'svg',
         width: 220,
         margin: 2,
-        color: { dark: '#0f172a', light: '#ffffff' },
+        color: { dark: '#0A0A0A', light: '#ffffff' },
       })
         .then((svg) => {
           el.qrBox.innerHTML = svg;
           const svgEl = el.qrBox.querySelector('svg');
           if (svgEl) {
-            svgEl.classList.add('w-52', 'h-52', 'rounded-xl');
+            svgEl.classList.add('w-52', 'h-52', 'rounded-lg');
           }
         })
         .catch(() => {
-          el.qrBox.innerHTML = '<div class="text-xs text-rose-500 p-4">Failed to render QR</div>';
+          el.qrBox.innerHTML = '<div class="text-xs ui-text-danger p-4">Failed to render QR</div>';
         });
     } else {
-      el.qrBox.innerHTML = '<div class="text-xs text-slate-600 p-4">QR unavailable</div>';
+      el.qrBox.innerHTML = '<div class="text-xs ui-text-muted p-4">QR unavailable</div>';
     }
   }
 
@@ -159,7 +160,7 @@ export function initHostView({ onExit }) {
             label: 'Responses',
             data: [],
             backgroundColor: [],
-            borderRadius: 10,
+            borderRadius: 6,
             borderSkipped: false,
             maxBarThickness: 72,
           },
@@ -172,15 +173,17 @@ export function initHostView({ onExit }) {
         plugins: {
           legend: { display: false },
           tooltip: {
-            backgroundColor: '#0f172a',
-            titleColor: '#f8fafc',
-            bodyColor: '#e2e8f0',
+            backgroundColor: '#141414',
+            borderColor: '#262626',
+            borderWidth: 1,
+            titleColor: '#FAFAFA',
+            bodyColor: '#A3A3A3',
             padding: 10,
           },
         },
         scales: {
           x: {
-            ticks: { color: '#e2e8f0', font: { size: 15, weight: 'bold' } },
+            ticks: { color: '#A3A3A3', font: { size: 14, weight: 'bold' } },
             grid: { display: false },
           },
           y: {
@@ -188,10 +191,10 @@ export function initHostView({ onExit }) {
             ticks: {
               stepSize: 1,
               precision: 0,
-              color: '#94a3b8',
+              color: '#A3A3A3',
               font: { size: 13 },
             },
-            grid: { color: 'rgba(148, 163, 184, 0.14)' },
+            grid: { color: '#262626' },
           },
         },
       },
@@ -208,13 +211,17 @@ export function initHostView({ onExit }) {
 
     const labels = q.options.map((opt, idx) => `${String.fromCharCode(65 + idx)}. ${opt.option_text}`);
     const values = q.options.map((opt) => state.tallies[opt.id] || 0);
+    const maxVal = Math.max(0, ...values);
     const isReveal = state.status === 'QUESTION_REVEAL' && Boolean(state.correctOptionId);
 
     const colors = q.options.map((opt, idx) => {
       if (isReveal) {
         return opt.id === state.correctOptionId ? CORRECT_COLOR : DIMMED_COLOR;
       }
-      return OPTION_COLORS[idx % OPTION_COLORS.length];
+      if (maxVal > 0 && values[idx] === maxVal) {
+        return LEADING_COLOR;
+      }
+      return NEUTRAL_BAR_COLORS[idx % NEUTRAL_BAR_COLORS.length];
     });
 
     chart.data.labels = labels;
@@ -231,29 +238,27 @@ export function initHostView({ onExit }) {
     el.timerText.textContent = `${rem}s`;
     el.timerBar.style.width = `${pct}%`;
 
-    el.timerBar.classList.remove('bg-emerald-400', 'bg-amber-400', 'bg-rose-500');
+    el.timerBar.classList.remove('ui-timer-fill', 'ui-timer-fill-danger');
     if (rem <= 5 && state.status === 'QUESTION_ACTIVE') {
-      el.timerBar.classList.add('bg-rose-500');
-    } else if (pct <= 40 && state.status === 'QUESTION_ACTIVE') {
-      el.timerBar.classList.add('bg-amber-400');
+      el.timerBar.classList.add('ui-timer-fill-danger');
     } else {
-      el.timerBar.classList.add('bg-emerald-400');
+      el.timerBar.classList.add('ui-timer-fill');
     }
   }
 
   function renderRoster() {
     if (!state.participants || state.participants.length === 0) {
-      el.rosterList.innerHTML = '<span class="text-sm text-slate-400">Waiting for students to scan the QR code or enter the PIN...</span>';
+      el.rosterList.innerHTML = '<span class="text-sm ui-text-secondary">Waiting for students to scan the QR code or enter the PIN...</span>';
       return;
     }
 
     el.rosterList.innerHTML = state.participants
       .map((p) => {
         const cls = p.connected
-          ? 'bg-indigo-500/20 border-indigo-400/40 text-indigo-100'
-          : 'bg-slate-800/70 border-slate-700 text-slate-400 opacity-70';
-        const dot = p.connected ? 'bg-emerald-400' : 'bg-slate-500';
-        return `<span class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border text-sm font-medium ${cls}">
+          ? 'ui-badge-neutral ui-text-primary'
+          : 'ui-well ui-text-muted opacity-70';
+        const dot = p.connected ? 'ui-dot-live' : 'ui-dot-muted';
+        return `<span class="inline-flex items-center gap-2 px-3 py-1.5 text-sm font-medium ${cls}">
           <span class="w-2 h-2 rounded-full ${dot}"></span>
           ${escapeHTML(p.nickname)}
         </span>`;
@@ -263,21 +268,21 @@ export function initHostView({ onExit }) {
 
   function renderLeaderboard(targetEl, entries, limit = 5) {
     if (!entries || entries.length === 0) {
-      targetEl.innerHTML = '<div class="text-sm text-slate-400 py-2">No participant scores yet.</div>';
+      targetEl.innerHTML = '<div class="text-sm ui-text-secondary py-2">No participant scores yet.</div>';
       return;
     }
     const top = entries.slice(0, limit);
     targetEl.innerHTML = top
       .map((entry, idx) => {
-        const medal = idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : `#${entry.rank}`;
-        return `<div class="flex items-center justify-between px-4 py-2.5 rounded-xl bg-slate-800/80 border border-slate-700/80">
-          <div class="flex items-center gap-3">
-            <span class="w-8 text-center font-bold text-base text-amber-300">${medal}</span>
-            <span class="font-semibold text-white">${escapeHTML(entry.nickname)}</span>
+        const rankCls = idx < 3 ? 'ui-rank-top' : 'ui-rank-other';
+        return `<div class="flex items-center justify-between px-4 py-2.5 ui-panel">
+          <div class="flex items-center gap-3 min-w-0">
+            <span class="w-8 text-left font-bold text-sm tabular-nums ${rankCls}">#${entry.rank}</span>
+            <span class="font-semibold ui-text-primary truncate">${escapeHTML(entry.nickname)}</span>
           </div>
-          <div class="text-right">
-            <span class="font-bold text-emerald-300">${entry.score}</span>
-            <span class="text-xs text-slate-400 ml-1">pts</span>
+          <div class="text-right tabular-nums shrink-0">
+            <span class="font-bold ui-text-accent">${entry.score}</span>
+            <span class="text-xs ui-text-secondary ml-1">pts</span>
           </div>
         </div>`;
       })
@@ -288,9 +293,9 @@ export function initHostView({ onExit }) {
     el.answerReview.innerHTML = '';
     review.questions.forEach((question, questionIndex) => {
       const card = document.createElement('article');
-      card.className = 'rounded-2xl border border-slate-800 bg-slate-950/50 p-4 space-y-3';
+      card.className = 'ui-well p-4 space-y-3';
       const title = document.createElement('h3');
-      title.className = 'text-sm font-bold text-white leading-relaxed';
+      title.className = 'text-sm font-bold ui-text-primary leading-relaxed';
       title.textContent = `${questionIndex + 1}. ${question.text}`;
       card.appendChild(title);
 
@@ -299,17 +304,15 @@ export function initHostView({ onExit }) {
       question.options.forEach((option, optionIndex) => {
         const row = document.createElement('div');
         const correct = optionIndex === question.correct_index;
-        row.className = `flex items-start justify-between gap-3 rounded-xl border px-3 py-2.5 text-sm ${
-          correct
-            ? 'border-emerald-500/50 bg-emerald-500/10 text-emerald-100'
-            : 'border-slate-800 bg-slate-900 text-slate-300'
+        row.className = `flex items-start justify-between gap-3 px-3 py-2.5 text-sm ${
+          correct ? 'ui-option-card-correct' : 'ui-panel ui-text-secondary'
         }`;
         const label = document.createElement('span');
         label.className = 'min-w-0 break-words';
         label.textContent = `${String.fromCharCode(65 + optionIndex)}. ${option.text}`;
         row.appendChild(label);
         const count = document.createElement('span');
-        count.className = 'shrink-0 text-xs font-semibold';
+        count.className = 'shrink-0 text-xs font-semibold tabular-nums';
         count.textContent = correct ? `Correct · ${option.count} picked` : `${option.count} picked`;
         row.appendChild(count);
         options.appendChild(row);
@@ -334,44 +337,42 @@ export function initHostView({ onExit }) {
     el.qaCount.textContent = String(items.length);
 
     if (items.length === 0) {
-      el.qaList.innerHTML = '<div class="text-sm text-slate-400 text-center py-8">No student questions yet. Questions submitted by students appear here ranked by upvotes.</div>';
+      el.qaList.innerHTML = '<div class="text-sm ui-text-secondary text-center py-8">No student questions yet. Questions submitted by students appear here ranked by upvotes.</div>';
       return;
     }
 
     el.qaList.innerHTML = '';
     items.forEach((item) => {
       const card = document.createElement('div');
-      card.className = `p-3.5 rounded-xl border transition ${
-        item.is_answered
-          ? 'bg-emerald-950/30 border-emerald-500/30 opacity-75'
-          : 'bg-slate-800/80 border-slate-700'
+      card.className = `p-3.5 transition ${
+        item.is_answered ? 'ui-well opacity-75' : 'ui-panel'
       }`;
 
       const topRow = document.createElement('div');
       topRow.className = 'flex items-start justify-between gap-2 mb-2';
 
       const author = document.createElement('div');
-      author.className = 'text-xs font-semibold text-indigo-300';
+      author.className = 'text-xs font-semibold ui-text-accent';
       author.textContent = item.student_nickname || 'Student';
       topRow.appendChild(author);
 
       const upvotes = document.createElement('span');
-      upvotes.className = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-bold bg-indigo-500/20 text-indigo-200 border border-indigo-400/30';
+      upvotes.className = 'inline-flex items-center gap-1 px-2 py-0.5 text-xs font-bold tabular-nums ui-badge-accent';
       upvotes.textContent = `▲ ${item.upvotes}`;
       topRow.appendChild(upvotes);
       card.appendChild(topRow);
 
       const text = document.createElement('p');
-      text.className = 'text-sm text-slate-100 leading-relaxed mb-3';
+      text.className = 'text-sm ui-text-primary leading-relaxed mb-3';
       text.textContent = item.content;
       card.appendChild(text);
 
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = item.is_answered
-        ? 'w-full py-1.5 px-3 rounded-lg text-xs font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 hover:bg-emerald-500/30 transition'
-        : 'w-full py-1.5 px-3 rounded-lg text-xs font-semibold bg-slate-700 text-slate-200 hover:bg-slate-600 transition';
-      btn.textContent = item.is_answered ? '✓ Answered (Undo)' : 'Mark Answered';
+        ? 'w-full py-1.5 px-3 text-xs font-semibold ui-btn-success-soft cursor-pointer'
+        : 'w-full py-1.5 px-3 text-xs font-semibold ui-btn-secondary cursor-pointer';
+      btn.textContent = item.is_answered ? 'Answered (Undo)' : 'Mark Answered';
       btn.addEventListener('click', () => {
         sendWS('QA_MARK_ANSWERED', { qa_id: item.id, is_answered: !item.is_answered });
       });
@@ -427,8 +428,8 @@ export function initHostView({ onExit }) {
       renderLeaderboard(el.finalLeaderboard, state.leaderboard, 10);
       el.revealAnswersBtn.textContent = state.answersRevealed ? 'Hide Answers from Students' : 'Reveal Answers to Students';
       el.revealAnswersBtn.className = state.answersRevealed
-        ? 'px-4 py-2.5 rounded-xl text-sm font-bold bg-emerald-600 hover:bg-emerald-500 text-white transition cursor-pointer'
-        : 'px-4 py-2.5 rounded-xl text-sm font-bold bg-amber-500 hover:bg-amber-400 text-slate-950 transition cursor-pointer';
+        ? 'px-4 py-2 text-sm font-semibold ui-btn-secondary cursor-pointer'
+        : 'px-4 py-2 text-sm ui-btn-primary cursor-pointer';
       el.answersRevealedBadge.classList.toggle('hidden', !state.answersRevealed);
     }
 

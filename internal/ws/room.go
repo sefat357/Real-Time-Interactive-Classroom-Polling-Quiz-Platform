@@ -187,11 +187,27 @@ func (r *Room) run() {
 		select {
 		case <-r.stop:
 			stopTicker()
+			closing := make([]*Client, 0, len(r.clients))
 			for c := range r.clients {
 				delete(r.clients, c)
 				c.closeSend()
-				_ = c.conn.Close()
+				closing = append(closing, c)
 			}
+			deadline := time.NewTimer(250 * time.Millisecond)
+			timedOut := false
+			for _, c := range closing {
+				if !timedOut && c.writeStarted.Load() && c.writeDone != nil {
+					select {
+					case <-c.writeDone:
+					case <-deadline.C:
+						timedOut = true
+					}
+				}
+				if c.conn != nil {
+					_ = c.conn.Close()
+				}
+			}
+			deadline.Stop()
 			return
 
 		case client := <-r.register:
@@ -249,18 +265,26 @@ func (r *Room) handleAnswersRevealed(revealed bool) bool {
 }
 
 func (r *Room) handleRegister(c *Client) {
-	r.clients[c] = true
-
 	var participantBroadcast []byte
 	var roomStateBytes []byte
 	var participantModel *models.Participant
 
 	r.mu.Lock()
 	if c.role == RoleStudent {
+		normalizedNick := strings.TrimSpace(c.nickname)
+		for _, existing := range r.participants {
+			if existing.ClientID != c.clientID && existing.Connected && strings.EqualFold(strings.TrimSpace(existing.Nickname), normalizedNick) {
+				r.mu.Unlock()
+				r.sendError(c, "DUPLICATE_NICKNAME", "That nickname is already in use in this session. Please choose another.")
+				c.closeSend()
+				return
+			}
+		}
+
 		var pState *participantState
 		if existing, ok := r.participants[c.clientID]; ok {
-			if c.nickname != "" {
-				existing.Nickname = c.nickname
+			if normalizedNick != "" {
+				existing.Nickname = normalizedNick
 			}
 			if existing.UserID == nil && c.userID != nil {
 				existing.UserID = c.userID
@@ -271,7 +295,7 @@ func (r *Room) handleRegister(c *Client) {
 			pState = &participantState{
 				ClientID:  c.clientID,
 				UserID:    c.userID,
-				Nickname:  c.nickname,
+				Nickname:  normalizedNick,
 				Connected: true,
 			}
 			r.participants[c.clientID] = pState
@@ -291,6 +315,8 @@ func (r *Room) handleRegister(c *Client) {
 	statePayload := r.buildRoomStateLocked(c)
 	roomStateBytes, _ = marshalEnvelope(MsgRoomState, statePayload)
 	r.mu.Unlock()
+
+	r.clients[c] = true
 
 	if participantModel != nil {
 		r.sink.OnParticipantJoin(*participantModel)

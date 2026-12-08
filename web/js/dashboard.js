@@ -15,15 +15,14 @@ function escapeHTML(str) {
 function statusBadgeClass(status) {
   switch (status) {
     case 'LOBBY':
-      return 'bg-sky-500/20 text-sky-300 border-sky-500/30';
+      return 'ui-badge-neutral';
     case 'QUESTION_ACTIVE':
-      return 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30';
+      return 'ui-badge-accent';
     case 'QUESTION_REVEAL':
-      return 'bg-amber-500/20 text-amber-300 border-amber-500/30';
     case 'QUESTION_CLOSED':
-      return 'bg-amber-500/20 text-amber-300 border-amber-500/30';
+      return 'ui-badge-neutral';
     default:
-      return 'bg-slate-700/60 text-slate-300 border-slate-600';
+      return 'ui-badge-neutral';
   }
 }
 
@@ -153,9 +152,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     reviewModalBody.innerHTML = '';
     review.questions.forEach((question, questionIndex) => {
       const card = document.createElement('article');
-      card.className = 'rounded-2xl border border-slate-800 bg-slate-950/50 p-4 space-y-3';
+      card.className = 'ui-well p-4 space-y-3';
       const title = document.createElement('h3');
-      title.className = 'text-sm font-bold text-white leading-relaxed';
+      title.className = 'text-sm font-bold ui-text-primary leading-relaxed';
       title.textContent = `${questionIndex + 1}. ${question.text}`;
       card.appendChild(title);
 
@@ -165,19 +164,19 @@ document.addEventListener('DOMContentLoaded', async () => {
         const correct = optionIndex === question.correct_index;
         const selected = question.selected_option === optionIndex;
         const row = document.createElement('div');
-        row.className = `flex items-start justify-between gap-3 rounded-xl border px-3 py-2.5 text-sm ${
+        row.className = `flex items-start justify-between gap-3 px-3 py-2.5 text-sm ${
           correct
-            ? 'border-emerald-500/50 bg-emerald-500/10 text-emerald-100'
+            ? 'ui-option-card-correct'
             : selected
-              ? 'border-rose-500/50 bg-rose-500/10 text-rose-100'
-              : 'border-slate-800 bg-slate-900 text-slate-300'
+              ? 'ui-option-card-wrong'
+              : 'ui-panel ui-text-secondary'
         }`;
         const label = document.createElement('span');
         label.className = 'min-w-0 break-words';
         label.textContent = `${String.fromCharCode(65 + optionIndex)}. ${option.text}`;
         row.appendChild(label);
         const detail = document.createElement('span');
-        detail.className = 'shrink-0 text-right text-xs font-semibold';
+        detail.className = 'shrink-0 text-right text-xs font-semibold tabular-nums';
         const tags = [];
         if (correct) tags.push('Correct');
         if (selected) tags.push('Your answer');
@@ -190,12 +189,12 @@ document.addEventListener('DOMContentLoaded', async () => {
 
       if (showStudentResult && question.selected_option === null) {
         const outcome = document.createElement('p');
-        outcome.className = 'text-xs font-semibold text-slate-400';
+        outcome.className = 'text-xs font-semibold ui-text-secondary';
         outcome.textContent = 'No answer submitted';
         card.appendChild(outcome);
       } else if (showStudentResult) {
         const outcome = document.createElement('p');
-        outcome.className = 'text-xs font-semibold text-slate-400';
+        outcome.className = 'text-xs font-semibold ui-text-secondary tabular-nums';
         outcome.textContent = `${question.is_correct ? 'Correct' : 'Incorrect'} · ${question.points_earned} points earned`;
         card.appendChild(outcome);
       }
@@ -243,9 +242,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     roleCards.forEach((card) => {
       const cardRole = card.getAttribute('data-role-card');
       if (cardRole === selectedRole) {
-        card.className = 'text-left p-3.5 rounded-2xl border-2 border-indigo-500 bg-indigo-500/15 transition cursor-pointer';
+        card.className = 'text-left p-3.5 ui-role-card-active cursor-pointer';
       } else {
-        card.className = 'text-left p-3.5 rounded-2xl border-2 border-slate-700 bg-slate-800/70 hover:border-slate-500 transition cursor-pointer';
+        card.className = 'text-left p-3.5 ui-role-card-idle cursor-pointer';
       }
     });
   }
@@ -254,8 +253,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     authMode = mode;
     showAuthError('');
     if (mode === 'login') {
-      tabLogin.className = 'flex-1 py-2.5 text-sm font-semibold rounded-lg bg-indigo-600 text-white shadow cursor-pointer';
-      tabRegister.className = 'flex-1 py-2.5 text-sm font-semibold rounded-lg text-slate-300 hover:text-white cursor-pointer';
+      tabLogin.className = 'flex-1 py-2 text-sm ui-tab-active cursor-pointer';
+      tabRegister.className = 'flex-1 py-2 text-sm ui-tab-idle cursor-pointer';
       authNameGroup.classList.add('hidden');
       authConfirmGroup.classList.add('hidden');
       authRoleGroup.classList.add('hidden');
@@ -263,8 +262,8 @@ document.addEventListener('DOMContentLoaded', async () => {
       authConfirmInput.required = false;
       authSubmitBtn.textContent = 'Log In';
     } else {
-      tabRegister.className = 'flex-1 py-2.5 text-sm font-semibold rounded-lg bg-indigo-600 text-white shadow cursor-pointer';
-      tabLogin.className = 'flex-1 py-2.5 text-sm font-semibold rounded-lg text-slate-300 hover:text-white cursor-pointer';
+      tabRegister.className = 'flex-1 py-2 text-sm ui-tab-active cursor-pointer';
+      tabLogin.className = 'flex-1 py-2 text-sm ui-tab-idle cursor-pointer';
       authNameGroup.classList.remove('hidden');
       authConfirmGroup.classList.remove('hidden');
       authRoleGroup.classList.remove('hidden');
@@ -324,9 +323,9 @@ document.addEventListener('DOMContentLoaded', async () => {
   function renderQuizzes(quizzes) {
     if (quizzes.length === 0) {
       quizzesGrid.innerHTML = `
-        <div class="col-span-full bg-slate-900/60 border border-dashed border-slate-700 rounded-2xl p-10 text-center">
-          <p class="text-slate-300 font-medium mb-2">No quizzes created yet</p>
-          <p class="text-sm text-slate-400">Click "+ New Quiz" to build your first interactive quiz or classroom poll.</p>
+        <div class="col-span-full ui-dashed p-10 text-center">
+          <p class="ui-text-primary font-medium mb-2">No quizzes created yet</p>
+          <p class="text-sm ui-text-secondary">Click "+ New Quiz" to build your first interactive quiz or classroom poll.</p>
         </div>
       `;
       return;
@@ -336,35 +335,35 @@ document.addEventListener('DOMContentLoaded', async () => {
     quizzes.forEach((quiz) => {
       const canEdit = quiz.can_edit !== false && Number(quiz.session_count || 0) === 0;
       const card = document.createElement('div');
-      card.className = 'bg-slate-900/80 border border-slate-800 rounded-2xl p-5 flex flex-col justify-between gap-4 shadow-lg hover:border-slate-700 transition';
+      card.className = 'ui-card-interactive p-5 flex flex-col justify-between gap-4';
 
       const body = document.createElement('div');
       body.innerHTML = `
         <div class="flex items-start justify-between gap-2 mb-2">
-          <h3 class="text-lg font-bold text-white leading-snug">${escapeHTML(quiz.title)}</h3>
-          <span class="shrink-0 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
+          <h3 class="text-lg font-bold ui-text-primary leading-snug">${escapeHTML(quiz.title)}</h3>
+          <span class="shrink-0 px-2.5 py-0.5 text-xs font-semibold tabular-nums ui-badge-accent">
             ${quiz.question_count || 0} Qs
           </span>
         </div>
-        ${canEdit ? '' : '<span class="inline-flex mb-2 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-800 text-slate-400 border border-slate-700">Launched · historical sessions protected</span>'}
-        <p class="text-sm text-slate-400 line-clamp-2">${escapeHTML(quiz.description || 'No description')}</p>
+        ${canEdit ? '' : '<span class="inline-flex mb-2 px-2.5 py-0.5 text-[11px] font-semibold ui-badge-neutral">Launched · historical sessions protected</span>'}
+        <p class="text-sm ui-text-secondary line-clamp-2">${escapeHTML(quiz.description || 'No description')}</p>
       `;
       card.appendChild(body);
 
       const actions = document.createElement('div');
-      actions.className = 'flex flex-wrap items-center gap-2 pt-2 border-t border-slate-800';
+      actions.className = 'flex flex-wrap items-center gap-2 pt-3 ui-border-t';
 
       if (canEdit) {
         const editBtn = document.createElement('button');
         editBtn.type = 'button';
-        editBtn.className = 'py-2 px-3 rounded-xl text-sm font-semibold text-indigo-300 hover:text-white bg-indigo-500/10 hover:bg-indigo-500/20 border border-indigo-500/30 transition cursor-pointer';
+        editBtn.className = 'py-2 px-3 text-xs font-semibold ui-btn-secondary cursor-pointer';
         editBtn.textContent = 'Edit';
         editBtn.addEventListener('click', () => editQuiz(quiz.id));
         actions.appendChild(editBtn);
       } else {
         const duplicateBtn = document.createElement('button');
         duplicateBtn.type = 'button';
-        duplicateBtn.className = 'py-2 px-3 rounded-xl text-sm font-semibold text-emerald-300 hover:text-white bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 transition cursor-pointer';
+        duplicateBtn.className = 'py-2 px-3 text-xs font-semibold ui-btn-secondary cursor-pointer';
         duplicateBtn.textContent = 'Duplicate';
         duplicateBtn.addEventListener('click', async () => {
           duplicateBtn.disabled = true;
@@ -387,7 +386,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
       const launchBtn = document.createElement('button');
       launchBtn.type = 'button';
-      launchBtn.className = 'flex-1 py-2 px-3 rounded-xl text-sm font-semibold bg-indigo-600 hover:bg-indigo-500 text-white transition cursor-pointer';
+      launchBtn.className = 'flex-1 py-2 px-3 text-xs ui-btn-primary cursor-pointer';
       launchBtn.textContent = 'Launch Live Session';
       launchBtn.addEventListener('click', async () => {
         launchBtn.disabled = true;
@@ -409,7 +408,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (canEdit) {
         const deleteBtn = document.createElement('button');
         deleteBtn.type = 'button';
-        deleteBtn.className = 'py-2 px-3 rounded-xl text-sm font-medium text-rose-400 hover:text-rose-300 hover:bg-rose-500/10 border border-slate-700 transition cursor-pointer';
+        deleteBtn.className = 'py-2 px-3 text-xs font-semibold ui-btn-danger-soft cursor-pointer';
         deleteBtn.textContent = 'Delete';
         deleteBtn.addEventListener('click', async () => {
           if (!window.confirm(`Delete quiz "${quiz.title}"?`)) return;
@@ -432,7 +431,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (sessions.length === 0) {
       sessionsTableBody.innerHTML = `
         <tr>
-          <td colspan="5" class="px-4 py-8 text-center text-sm text-slate-400">
+          <td colspan="5" class="px-4 py-8 text-center text-sm ui-text-secondary">
             No live sessions launched yet.
           </td>
         </tr>
@@ -443,20 +442,20 @@ document.addEventListener('DOMContentLoaded', async () => {
     sessionsTableBody.innerHTML = '';
     sessions.forEach((sess) => {
       const tr = document.createElement('tr');
-      tr.className = 'border-t border-slate-800/80 hover:bg-slate-800/30';
+      tr.className = 'ui-border-t ui-row-hover';
 
       const started = sess.started_at ? new Date(sess.started_at).toLocaleString() : '-';
       const badgeCls = statusBadgeClass(sess.status);
 
       tr.innerHTML = `
-        <td class="px-4 py-3 text-sm font-semibold text-white">${escapeHTML(sess.quiz_title)}</td>
-        <td class="px-4 py-3 text-sm font-mono font-bold text-indigo-300 tracking-wider">${escapeHTML(sess.pin)}</td>
+        <td class="px-4 py-3 text-sm font-semibold ui-text-primary">${escapeHTML(sess.quiz_title)}</td>
+        <td class="px-4 py-3 text-sm font-mono tabular-nums font-bold ui-text-accent tracking-wider">${escapeHTML(sess.pin)}</td>
         <td class="px-4 py-3">
-          <span class="inline-flex px-2.5 py-0.5 rounded-full text-xs font-semibold border ${badgeCls}">
+          <span class="inline-flex px-2.5 py-0.5 text-xs font-semibold ${badgeCls}">
             ${escapeHTML(sess.status)}
           </span>
         </td>
-        <td class="px-4 py-3 text-xs text-slate-400">${escapeHTML(started)}</td>
+        <td class="px-4 py-3 text-xs ui-text-secondary">${escapeHTML(started)}</td>
         <td class="px-4 py-3 text-right" data-action-cell></td>
       `;
 
@@ -467,7 +466,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (sess.status !== 'COMPLETED') {
         const rejoinBtn = document.createElement('button');
         rejoinBtn.type = 'button';
-        rejoinBtn.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600/20 text-emerald-300 border border-emerald-500/40 hover:bg-emerald-600/30 transition cursor-pointer';
+        rejoinBtn.className = 'px-3 py-1.5 text-xs font-semibold ui-btn-accent-soft cursor-pointer';
         rejoinBtn.textContent = 'Rejoin Host';
         rejoinBtn.addEventListener('click', () => {
           showView('host');
@@ -479,7 +478,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (sess.status === 'COMPLETED') {
         const revealBtn = document.createElement('button');
         revealBtn.type = 'button';
-        revealBtn.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30 hover:bg-amber-500/25 transition cursor-pointer';
+        revealBtn.className = 'px-3 py-1.5 text-xs font-semibold ui-btn-accent-soft cursor-pointer';
         revealBtn.textContent = sess.answers_revealed ? 'Hide Answers' : 'Reveal Answers';
         revealBtn.addEventListener('click', async () => {
           revealBtn.disabled = true;
@@ -495,7 +494,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         const reviewBtn = document.createElement('button');
         reviewBtn.type = 'button';
-        reviewBtn.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 text-indigo-300 border border-slate-700 hover:bg-slate-700 transition cursor-pointer';
+        reviewBtn.className = 'px-3 py-1.5 text-xs font-semibold ui-btn-secondary cursor-pointer';
         reviewBtn.textContent = 'View Answer Key';
         reviewBtn.addEventListener('click', () => openReviewModal(sess.id, {}, `${sess.quiz_title} Answer Key`));
         btnGroup.appendChild(reviewBtn);
@@ -503,7 +502,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
       const csvBtn = document.createElement('button');
       csvBtn.type = 'button';
-      csvBtn.className = 'px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 text-indigo-300 border border-slate-700 hover:bg-slate-700 transition cursor-pointer';
+      csvBtn.className = 'px-2.5 py-1.5 text-xs font-semibold ui-btn-secondary cursor-pointer';
       csvBtn.textContent = 'CSV';
       csvBtn.addEventListener('click', async () => {
         csvBtn.disabled = true;
@@ -519,7 +518,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
       const pdfBtn = document.createElement('button');
       pdfBtn.type = 'button';
-      pdfBtn.className = 'px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 text-amber-300 border border-slate-700 hover:bg-slate-700 transition cursor-pointer';
+      pdfBtn.className = 'px-2.5 py-1.5 text-xs font-semibold ui-btn-secondary cursor-pointer';
       pdfBtn.textContent = 'PDF';
       pdfBtn.addEventListener('click', async () => {
         pdfBtn.disabled = true;
@@ -555,8 +554,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     const isStudent = user.role === 'student';
     navRoleBadge.textContent = isStudent ? 'Student' : 'Instructor';
     navRoleBadge.className = isStudent
-      ? 'px-2 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
-      : 'px-2 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider bg-indigo-500/20 text-indigo-300 border border-indigo-500/30';
+      ? 'px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider ui-badge-neutral'
+      : 'px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider ui-badge-accent';
 
     if (isStudent) {
       navDashboardBtn.classList.add('hidden');
@@ -579,9 +578,9 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     if (history.length === 0) {
       stuHistoryList.innerHTML = `
-        <div class="rounded-2xl border border-dashed border-slate-700 bg-slate-900/50 px-5 py-10 text-center">
-          <p class="text-sm font-semibold text-slate-200">No quizzes taken yet</p>
-          <p class="mt-1 text-sm text-slate-400">Enter a session PIN above to join your first live quiz.</p>
+        <div class="ui-dashed px-5 py-10 text-center">
+          <p class="text-sm font-semibold ui-text-primary">No quizzes taken yet</p>
+          <p class="mt-1 text-sm ui-text-secondary">Enter a session PIN above to join your first live quiz.</p>
         </div>
       `;
       return;
@@ -590,40 +589,40 @@ document.addEventListener('DOMContentLoaded', async () => {
     stuHistoryList.innerHTML = '';
     history.forEach((item) => {
       const card = document.createElement('article');
-      card.className = 'rounded-2xl border border-slate-800 bg-slate-900/80 p-4 sm:p-5 shadow-sm';
+      card.className = 'ui-card p-4 sm:p-5';
       const top = document.createElement('div');
       top.className = 'flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3';
       const titleWrap = document.createElement('div');
       titleWrap.className = 'min-w-0';
       const title = document.createElement('h3');
-      title.className = 'text-base font-bold text-white break-words';
+      title.className = 'text-base font-bold ui-text-primary break-words';
       title.textContent = item.quiz_title || 'Live Quiz';
       titleWrap.appendChild(title);
       const joined = item.joined_at ? new Date(item.joined_at).toLocaleString() : 'Date unavailable';
       const date = document.createElement('p');
-      date.className = 'mt-1 text-xs text-slate-400';
+      date.className = 'mt-1 text-xs ui-text-secondary';
       date.textContent = joined;
       titleWrap.appendChild(date);
       top.appendChild(titleWrap);
 
       const status = document.createElement('span');
-      status.className = `inline-flex self-start px-2.5 py-1 rounded-full text-[11px] font-semibold border ${statusBadgeClass(item.status)}`;
+      status.className = `inline-flex self-start px-2.5 py-0.5 text-[11px] font-semibold ${statusBadgeClass(item.status)}`;
       status.textContent = item.status || 'Unknown';
       top.appendChild(status);
       card.appendChild(top);
 
       const details = document.createElement('div');
-      details.className = 'mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm';
+      details.className = 'mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm tabular-nums';
       const score = document.createElement('span');
-      score.className = 'font-extrabold text-emerald-300';
+      score.className = 'font-extrabold ui-text-accent';
       score.textContent = `${Number(item.score || 0).toLocaleString()} pts`;
       details.appendChild(score);
       const rank = document.createElement('span');
-      rank.className = 'text-slate-300';
+      rank.className = 'ui-text-secondary';
       rank.textContent = completed.includes(item) && Number(item.rank) > 0 ? `Rank #${Number(item.rank)}` : 'Rank —';
       details.appendChild(rank);
       const pin = document.createElement('span');
-      pin.className = 'font-mono text-xs text-slate-400';
+      pin.className = 'font-mono text-xs ui-text-muted';
       pin.textContent = `PIN ${item.pin || '------'}`;
       details.appendChild(pin);
       card.appendChild(details);
@@ -633,7 +632,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (item.status === 'COMPLETED' && item.answers_revealed) {
         const reviewBtn = document.createElement('button');
         reviewBtn.type = 'button';
-        reviewBtn.className = 'px-3.5 py-2 rounded-xl text-xs font-semibold bg-indigo-600/20 text-indigo-300 border border-indigo-500/30 hover:bg-indigo-600/30 transition cursor-pointer';
+        reviewBtn.className = 'px-3.5 py-2 text-xs font-semibold ui-btn-accent-soft cursor-pointer';
         reviewBtn.textContent = 'Review Answers';
         reviewBtn.addEventListener('click', () => openReviewModal(item.session_id, {}, `${item.quiz_title} Answer Review`, {
           quizTitle: item.quiz_title,
@@ -644,12 +643,12 @@ document.addEventListener('DOMContentLoaded', async () => {
         actions.appendChild(reviewBtn);
       } else if (item.status === 'COMPLETED') {
         const locked = document.createElement('span');
-        locked.className = 'inline-flex px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800/60 text-slate-400 border border-slate-700/70';
+        locked.className = 'inline-flex px-3 py-1.5 text-xs font-semibold ui-badge-neutral ui-text-secondary';
         locked.textContent = 'Answers Hidden by Instructor';
         actions.appendChild(locked);
       } else {
         const pending = document.createElement('span');
-        pending.className = 'text-xs text-slate-500';
+        pending.className = 'text-xs ui-text-muted';
         pending.textContent = 'In progress';
         actions.appendChild(pending);
       }

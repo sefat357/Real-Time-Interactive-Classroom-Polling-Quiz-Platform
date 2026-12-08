@@ -76,24 +76,24 @@ export function initQuizBuilder({ onSaved, onCancel }) {
 
     questions.forEach((q, qIdx) => {
       const card = document.createElement('div');
-      card.className = 'bg-slate-900/80 border border-slate-700/80 rounded-2xl p-5 space-y-4 shadow-lg';
+      card.className = 'ui-card p-5 space-y-4';
 
       // Header row
       const header = document.createElement('div');
       header.className = 'flex flex-wrap items-center justify-between gap-3';
 
       const badge = document.createElement('span');
-      badge.className = 'inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-indigo-500/20 text-indigo-300 border border-indigo-500/30';
+      badge.className = 'inline-flex items-center px-2.5 py-1 text-xs font-semibold tabular-nums ui-badge-accent';
       badge.textContent = `Question ${qIdx + 1}`;
       header.appendChild(badge);
 
       const controls = document.createElement('div');
-      controls.className = 'flex flex-wrap items-center gap-3';
+      controls.className = 'flex flex-wrap items-center gap-2.5';
 
       if (qIdx > 0) {
         const moveUpBtn = document.createElement('button');
         moveUpBtn.type = 'button';
-        moveUpBtn.className = 'px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 text-slate-300 border border-slate-700 hover:bg-slate-700 cursor-pointer';
+        moveUpBtn.className = 'px-2.5 py-1 text-xs font-semibold ui-btn-secondary cursor-pointer';
         moveUpBtn.textContent = 'Up';
         moveUpBtn.setAttribute('aria-label', `Move question ${qIdx + 1} up`);
         moveUpBtn.addEventListener('click', () => {
@@ -105,7 +105,7 @@ export function initQuizBuilder({ onSaved, onCancel }) {
       if (qIdx < questions.length - 1) {
         const moveDownBtn = document.createElement('button');
         moveDownBtn.type = 'button';
-        moveDownBtn.className = 'px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 text-slate-300 border border-slate-700 hover:bg-slate-700 cursor-pointer';
+        moveDownBtn.className = 'px-2.5 py-1 text-xs font-semibold ui-btn-secondary cursor-pointer';
         moveDownBtn.textContent = 'Down';
         moveDownBtn.setAttribute('aria-label', `Move question ${qIdx + 1} down`);
         moveDownBtn.addEventListener('click', () => {
@@ -117,7 +117,7 @@ export function initQuizBuilder({ onSaved, onCancel }) {
 
       // Type select
       const typeSelect = document.createElement('select');
-      typeSelect.className = 'bg-slate-800 border border-slate-600 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-400';
+      typeSelect.className = 'ui-select px-2.5 py-1.5 text-xs';
       typeSelect.innerHTML = `
         <option value="MULTIPLE_CHOICE">Graded Quiz</option>
         <option value="POLL">Ungraded Poll</option>
@@ -136,14 +136,14 @@ export function initQuizBuilder({ onSaved, onCancel }) {
 
       // Time limit input
       const timeWrap = document.createElement('label');
-      timeWrap.className = 'flex items-center gap-1.5 text-xs text-slate-300';
+      timeWrap.className = 'flex items-center gap-1.5 text-xs ui-text-secondary';
       timeWrap.innerHTML = '<span>Time (s)</span>';
       const timeInput = document.createElement('input');
       timeInput.type = 'number';
       timeInput.min = '5';
       timeInput.max = '300';
       timeInput.value = q.time_limit_sec;
-      timeInput.className = 'w-16 bg-slate-800 border border-slate-600 rounded-lg px-2 py-1 text-xs text-white text-center focus:outline-none focus:border-indigo-400';
+      timeInput.className = 'w-16 ui-input px-2 py-1 text-xs text-center tabular-nums';
       timeInput.addEventListener('input', (e) => {
         q.time_limit_sec = Number(e.target.value);
       });
@@ -152,7 +152,7 @@ export function initQuizBuilder({ onSaved, onCancel }) {
 
       // Points input
       const ptsWrap = document.createElement('label');
-      ptsWrap.className = 'flex items-center gap-1.5 text-xs text-slate-300';
+      ptsWrap.className = 'flex items-center gap-1.5 text-xs ui-text-secondary';
       ptsWrap.innerHTML = '<span>Points</span>';
       const ptsInput = document.createElement('input');
       ptsInput.type = 'number';
@@ -160,7 +160,7 @@ export function initQuizBuilder({ onSaved, onCancel }) {
       ptsInput.max = '5000';
       ptsInput.step = '100';
       ptsInput.value = q.points;
-      ptsInput.className = 'w-20 bg-slate-800 border border-slate-600 rounded-lg px-2 py-1 text-xs text-white text-center focus:outline-none focus:border-indigo-400';
+      ptsInput.className = 'w-20 ui-input px-2 py-1 text-xs text-center tabular-nums';
       ptsInput.addEventListener('input', (e) => {
         q.points = Number(e.target.value);
       });
@@ -171,7 +171,7 @@ export function initQuizBuilder({ onSaved, onCancel }) {
       if (questions.length > 1) {
         const removeQBtn = document.createElement('button');
         removeQBtn.type = 'button';
-        removeQBtn.className = 'text-xs font-medium text-rose-400 hover:text-rose-300 px-2 py-1 rounded-lg hover:bg-rose-500/10 transition';
+        removeQBtn.className = 'text-xs font-medium px-2.5 py-1 ui-btn-danger-soft cursor-pointer';
         removeQBtn.textContent = 'Remove';
         removeQBtn.addEventListener('click', () => {
           questions.splice(qIdx, 1);
@@ -188,7 +188,7 @@ export function initQuizBuilder({ onSaved, onCancel }) {
       qInput.type = 'text';
       qInput.placeholder = 'Enter your question or poll prompt...';
       qInput.value = q.question_text;
-      qInput.className = 'w-full bg-slate-800/90 border border-slate-600 rounded-xl px-4 py-3 text-base text-white placeholder-slate-400 focus:outline-none focus:border-indigo-400';
+      qInput.className = 'w-full ui-input px-3.5 py-2.5 text-base';
       qInput.addEventListener('input', (e) => {
         q.question_text = e.target.value;
       });
@@ -200,12 +200,14 @@ export function initQuizBuilder({ onSaved, onCancel }) {
 
       q.options.forEach((opt, oIdx) => {
         const row = document.createElement('div');
-        row.className = `flex items-center gap-2.5 p-2.5 rounded-xl border ${
-          opt.is_correct ? 'border-emerald-500/60 bg-emerald-500/10' : 'border-slate-700 bg-slate-800/50'
+        row.className = `flex items-center gap-2.5 p-2.5 ${
+          opt.is_correct ? 'ui-option-card-correct' : 'ui-panel'
         }`;
 
         const letter = document.createElement('span');
-        letter.className = 'w-7 h-7 flex items-center justify-center rounded-lg bg-slate-700 text-xs font-bold text-slate-200 shrink-0';
+        letter.className = `w-7 h-7 flex items-center justify-center text-xs font-bold shrink-0 ${
+          opt.is_correct ? 'ui-option-key-correct' : 'ui-option-key'
+        }`;
         letter.textContent = String.fromCharCode(65 + oIdx);
         row.appendChild(letter);
 
@@ -213,20 +215,20 @@ export function initQuizBuilder({ onSaved, onCancel }) {
         optInput.type = 'text';
         optInput.placeholder = `Option ${String.fromCharCode(65 + oIdx)}`;
         optInput.value = opt.option_text;
-        optInput.className = 'flex-1 min-w-0 bg-transparent text-sm text-white placeholder-slate-400 focus:outline-none';
+        optInput.className = 'flex-1 min-w-0 bg-transparent text-sm ui-text-primary focus:outline-none';
         optInput.addEventListener('input', (e) => {
           opt.option_text = e.target.value;
         });
         row.appendChild(optInput);
 
         const correctLabel = document.createElement('label');
-        correctLabel.className = 'flex items-center gap-1.5 text-xs text-slate-300 cursor-pointer shrink-0 select-none';
+        correctLabel.className = 'flex items-center gap-1.5 text-xs ui-text-secondary cursor-pointer shrink-0 select-none';
         const correctCb = document.createElement('input');
         correctCb.type = 'radio';
         correctCb.name = `qb-correct-${qIdx}`;
         correctCb.checked = opt.is_correct;
         correctCb.disabled = q.question_type === 'POLL';
-        correctCb.className = 'w-4 h-4 accent-emerald-500 rounded cursor-pointer';
+        correctCb.className = 'w-4 h-4 ui-radio-accent cursor-pointer';
         correctCb.addEventListener('change', (e) => {
           q.options.forEach((option, optionIndex) => {
             option.is_correct = optionIndex === oIdx && e.target.checked;
@@ -243,7 +245,7 @@ export function initQuizBuilder({ onSaved, onCancel }) {
           const delOpt = document.createElement('button');
           delOpt.type = 'button';
           delOpt.title = 'Remove option';
-          delOpt.className = 'text-slate-400 hover:text-rose-400 px-1.5 text-sm font-bold';
+          delOpt.className = 'ui-text-secondary hover:text-[#EF4444] px-1.5 text-sm font-bold cursor-pointer';
           delOpt.textContent = '×';
           delOpt.addEventListener('click', () => {
             q.options.splice(oIdx, 1);
@@ -260,7 +262,7 @@ export function initQuizBuilder({ onSaved, onCancel }) {
       if (q.options.length < 6) {
         const addOptBtn = document.createElement('button');
         addOptBtn.type = 'button';
-        addOptBtn.className = 'text-xs font-medium text-indigo-300 hover:text-indigo-200 px-3 py-1.5 rounded-lg bg-indigo-500/10 hover:bg-indigo-500/20 border border-indigo-500/30 transition';
+        addOptBtn.className = 'text-xs font-semibold px-3 py-1.5 ui-btn-accent-soft cursor-pointer';
         addOptBtn.textContent = '+ Add Option';
         addOptBtn.addEventListener('click', () => {
           q.options.push({ option_text: '', is_correct: false });
